@@ -1,0 +1,279 @@
+﻿# Oops! - Online Card Board Game
+
+Yeh project reference gameplay video aur user ki confirmed explanation par based hai. UI document ke "UI ki Understanding" section ko follow karta hai. **Coding complete hai:** mobile-first online multiplayer MVP locally chal raha hai, tests/build/smoke/screenshots pass hain. Sirf external Neon/Vercel connection aur real-device sign-off baaki hai (neeche status dekhein).
+
+> **Sabse pehle yeh padhein:** "Provisional decisions" section. Wahan jo points listed hain, woh implementation mein sensible defaults ke saath kaam kar rahe hain, lekin user ne explicitly confirm nahi kiye. Inhe final rule maan kar aage nahi badhna.
+
+---
+
+## 1. Ab kya ban chuka hai (Status)
+
+- 2-6 players ka online multiplayer, invite-link rooms, lobby with open slots, host "Start match".
+- Server-authoritative card draw aur moves. Browser sirf apni intent bhejta hai; legal moves server calculate karta hai.
+- 3 pawns per player, card instead of dice, one card/action per turn, no bonus turns.
+- Positive cards `+1` se `+12`, negative card `-4`, plus `BOMB` aur `SWAP` special cards.
+- Reserve se release, backward shortcut, home-lane entry without exact roll, captures, arrow slides, bomb, swap, winner detection.
+- Room lifecycle: leave lobby/match, host transfer, last-player win, rematch, 24h abandoned-room cleanup.
+- AFK protection: poore turn ke liye 90-second timer; timeout par turn auto-skip hota hai aur UI mein countdown dikhta hai.
+- Presence: online/offline player indicators; lobby host 45 seconds se offline ho to next online player host ban jaata hai.
+- Mobile-first UI (portrait primary), touch-friendly pawn/destination taps, landscape aur desktop layouts, 5-6 player ke liye compact layouts.
+- Reconnect-safe: session token browser ke `localStorage` mein rehta hai; page dobara kholne par match state server se resync hoti hai (`Reconnecting` indicator ke saath).
+- Pending rules ke liye provisional defaults configured hain, aur woh code/comments mein clearly marked hain (jaise `lib/game/config.ts` mein deck spec, `lib/game/engine.ts` mein lane behavior).
+
+## 2. Tech stack aur architecture
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 15.5 (App Router) + React 19 + TypeScript |
+| Styling | Plain global CSS (`app/globals.css`), koi Tailwind nahi |
+| Database | Neon Postgres (`@neondatabase/serverless`); `DATABASE_URL` set na ho to in-memory dev store |
+| Hosting target | Vercel |
+| Realtime | 1-second client polling (tab hidden ho to 4s). Server unusable cards ko auto-pass karta hai aur AFK turn ko 90s par skip karta hai, isliye koi WebSocket infra zaroori nahi |
+| Auth | Per-room random session token; DB mein sirf SHA-256 hash. Login ya public matchmaking nahi hai. |
+| Validation | Zod request bodies par; room version CAS (compare-and-swap) har mutation par |
+
+Key files:
+
+- `lib/game/types.ts` - game/room types.
+- `lib/game/config.ts` - deck composition, board lengths, colours, constants (`AUTO_PASS_MS`, `TURN_TIMEOUT_MS`, presence/host-idle thresholds, player limits).
+- `lib/game/engine.ts` - authoritative rules: legal moves, capture, slide, bomb, swap, winner, turn advance, leave/timeout handling.
+- `lib/game/view.ts` - public (client-safe) room view; deck/token kabhi client ko nahi bhejta.
+- `lib/server/service.ts` - rooms, sessions, actions, auto-pass, AFK skip, leave/rematch, host transfer, version CAS.
+- `lib/server/store.ts` - memory + Neon stores, roster updates, presence heartbeat, cleanup.
+- `db/schema.sql` - Neon tables; `db/migrations/001_room_lifecycle.sql` purane DB ke liye.
+- `app/api/rooms/...` - HTTP API.
+- `components/HomeClient.tsx`, `RoomClient.tsx`, `Lobby.tsx`, `GameScreen.tsx`, `Board.tsx` - UI.
+- `tests/engine.test.ts`, `tests/service.test.ts` - 33 rule/lifecycle tests.
+- `scripts/db-check.mjs` - PGlite par schema/migration/Neon store SQL verification (13 assertions).
+- `scripts/smoke.mjs`, `scripts/screenshots.mjs` - end-to-end verification.
+
+## 3. Local development
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm test             # engine + room lifecycle tests
+npm run test:db      # schema + Neon SQL statements in PGlite (local Postgres)
+npm run typecheck    # tsc --noEmit
+npm run build        # production build
+npm start            # production server (build ke baad)
+```
+
+**Note:** Bina `DATABASE_URL` ke app in-memory store use karta hai. Woh sirf ek hi server process mein chalta hai; restart par rooms gayab ho jaate hain. Do machine/process par test karne ke liye Neon setup karein.
+
+### Smoke test (running server ke against)
+
+```bash
+node scripts/smoke.mjs http://localhost:3000
+```
+
+Yeh 3-player room banata hai, poora match khelta hai, aur verify karta hai ki koi deck/token leakage nahi hui. Uske baad rematch, mid-match leave, host transfer, last-player finish, rematch guard aur lobby host-transfer-start bhi test karta hai.
+
+### Screenshots (visual verification)
+
+```bash
+npm run build
+npx next start -p 3001
+node scripts/screenshots.mjs http://localhost:3001
+```
+
+Yeh `screenshots/` mein home, join, lobby, 3-player game (AFK countdown ke saath), selected-pawn, desktop, landscape, small-phone (320x568), 6-player table aur winner screen (Rematch + Leave room actions) generate karta hai. Playwright system Chrome use karta hai (`CHROME_PATH` env se override ho sakta hai).
+
+## 4. Neon Postgres setup
+
+1. Neon project banayein (free tier chalega).
+2. Neon SQL editor (ya `psql`) mein `db/schema.sql` run karein. Tables: `rooms`, `players`; `code` unique, `(room_id, seat)` **deferrable** unique constraint, `players.room_id` foreign key, `last_seen_at` presence column, aur `rooms.updated_at` index.
+   - Agar aapne pehle purana schema apply kiya tha, to `db/migrations/001_room_lifecycle.sql` run karein.
+3. Connection string copy karein (pooled connection recommended):
+   `postgresql://user:password@host/db?sslmode=require`
+4. `.env.local` banayein (`.env.example` copy karein):
+
+```bash
+DATABASE_URL=postgresql://...
+```
+
+5. Server restart karein. Ab rooms Neon mein persist honge aur multiple Vercel instances ke saath shareable rahenge.
+
+**Live Neon par abhi run nahi hua:** schema aur store queries ko PGlite (WASM Postgres) mein `npm run test:db` se verify kiya gaya hai - deferrable seat constraint, roster compaction, join lock, heartbeat CTE, cleanup sab pass. Asli Neon project provision hone par `db/schema.sql` ek baar chala kar end-to-end persistence verify karna hoga.
+
+Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane abandoned rooms delete ho jaate hain (`ROOM_TTL_MS`). `db/schema.sql` mein `rooms.updated_at` index isi query ke liye hai.
+
+## 5. Vercel deployment
+
+1. Repo ko GitHub par push karein (abhi local folder git repo nahi hai).
+2. Vercel par import karein; framework auto-detect Next.js hoga.
+3. Project settings > Environment Variables mein `DATABASE_URL` add karein (Production + Preview).
+4. Deploy karein. `db/schema.sql` deploy se pehle Neon par run ho chuka hona chahiye.
+5. Deploy ke baad ek room create karke do alag browsers/devices se invite link test karein.
+
+**Deployment abhi actual nahi hui hai** - Vercel/Neon credentials available nahi the. Isliye actual deployment ke baad cross-instance polling/persistence ka ek live test baaki hai.
+
+### Transport note
+
+Vercel serverless functions ke beech in-process events share nahi hote. Isliye real-time updates **1s polling** se aate hain aur poora authoritative state Neon se read hota hai. Card reveal aur turn pass bhi server par atomic version check ke saath hote hain, isliye do devices ka race duplicate move nahi bana sakta. Future mein upgrade ke liye SSE/WebSocket ya Neon-backed event channel add ho sakta hai, lekin MVP ke liye polling sufficient hai.
+
+## 6. Implemented rules (confirmed)
+
+### Players, turns, cards
+
+- Har player ki 3 pawns; match shuru hone par sab reserve mein.
+- Dice nahi; active player ek card reveal karta hai.
+- Ek turn mein ek card/action. Number ko do pawns mein split nahi karte.
+- Kisi bhi capture, slide, bomb ya swap par bonus turn nahi.
+- Positive movement `+1` se `+12` tak; sirf negative movement `-4`.
+- Number card se sirf ek pawn move hota hai. `+11` ka koi numeric swap option nahi; swap alag card hai.
+
+### Reserve se release
+
+- Kisi bhi positive card se reserve ki pawn start cell par aa sakti hai.
+- Release ke liye 1, 2 ya 6 ka wait karne wala rule nahi.
+- Player choose karta hai: reserve pawn release kare ya active pawn move kare.
+- Exact landing convention provisional hai (neeche section 7).
+
+### Forward, backward, home shortcut
+
+- Outer track par movement clockwise.
+- `-4` pawn ko opposite direction mein 4 steps le jaata hai.
+- Home entry ke liye poora lap compulsory nahi: backward movement se home gate ke peeche pahunch kar shortcut allowed hai.
+- Home lane mein pahunchne ke baad movement apne colour ke home ki taraf hota hai.
+- Home finish ke liye exact number zaroori nahi; overshoot bhi valid hai.
+
+### Capture aur own occupancy
+
+- Opponent ke occupied square par land karne se opponent pawn reserve mein wapas.
+- Apni hi pawn wali track cell par doosri apni pawn land nahi sakti ("Can't move to a space you already occupy!").
+- Capture par extra turn nahi.
+- Teen pawns home pahunch sakti hain; occupied-track restriction finished pawns par lagu nahi hoti.
+
+### Arrow / slide
+
+- Slide ke starting/bottom cell par land karne par slide trigger hoti hai.
+- Slide ke beech opponent pawn ho to woh capture hota hai.
+- Beech ke normal cell par land karne se slide trigger nahi hoti.
+- Slide capture par extra turn nahi.
+
+### Bomb
+
+- Alag `BOMB` card: pehle apni active pawn choose karo, phir opponent ki target pawn.
+- Apni pawn target ki position le leti hai; target reserve mein chala jaata hai.
+- Home lane ke andar ki pawns bomb se protected hain.
+- Bomb ke baad extra turn nahi.
+
+### Swap
+
+- Alag `SWAP` card: apni selected pawn aur opponent ki selected pawn ki positions exchange.
+- Home lane ke andar ki pawns swap nahi hotin; protection dono pawns par lagu.
+- Swap ke baad extra turn nahi.
+
+### Winner
+
+- Jo pehle apni teeno pawns home finish kare, wahi winner.
+- Teesri pawn finish hote hi match turant khatam; next turn nahi.
+- Match ke baad koi second/third place continuation nahi.
+
+### Online room flow
+
+- Room create karke invite link share hota hai; guests link se lobby join karte hain.
+- 2 players minimum, 6 maximum. 6 par naya player join nahi kar sakta.
+- Host match start karta hai jab kam se kam 2 players hon.
+- Match shuru hone ke baad naye players join nahi kar sakte.
+- Lobby mein joined players, colours, host marker aur open slots dikhte hain.
+- Har player apne device se apni turn khelta hai; same-device card rotation online UI par apply nahi hoti.
+- Lobby leave: player turant remove hota hai, seats compact hote hain, aur host chala jaye to next player host ban jaata hai.
+- Match leave: pawns board se hat jaate hain; agar turn usi player ka tha to turn next remaining player par chala jaata hai; aakhri bacha player match jeet jaata hai.
+- Host idle: lobby host 45 seconds se offline ho to sabse low-seat online guest host ban jaata hai (presence heartbeat se pata chalta hai).
+- AFK turn: har turn ka 90-second deadline hota hai; timeout par card discard hota hai aur turn aage badh jaata hai. UI action panel mein countdown dikhta hai.
+- Rematch: koi bhi room member finished match ke baad "Rematch" start kar sakta hai; same players ke saath seats/colours compact karke fresh match shuru hota hai.
+- Abandoned rooms: 24 ghante baad automatic cleanup.
+
+## 7. Provisional decisions - in par confirmation baaki hai
+
+Yeh points implementation mein default ke saath live hain, lekin **confirmed rules nahi hain**. Inhe product decisions ke roop mein sign off karna hai. Sab constants/config ek jagah hain taaki change karna aasan ho.
+
+1. **Reserve release counting:** abhi kisi bhi positive card se pawn seedha start cell par aati hai; card value start cell se aage count nahi hoti. README mein yeh explicitly pending tha.
+2. **Slide ownership/exception:** abhi har player ka apna 4-cell slide hai jo home gate par khatam hota hai. Slide trail mein apni pawn ho (end cell included) to slide trigger nahi hoti aur pawn starting cell par ruk jaati hai; starting cell par own pawn ho to move legal nahi. "Apne colour ki slide par exception" confirm nahi hua.
+3. **Slide ke end par opponent:** slide ke end par opponent ho to capture hota hai. Slide trail ke beech ke opponent capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
+4. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
+5. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
+6. **Deck composition:** nimnalikhit deck use ho raha hai:
+   - `+1` se `+12`: har value ki 2 copies = 24 cards
+   - `-4`: 4 copies
+   - `BOMB`: 2 copies
+   - `SWAP`: 2 copies
+
+   Total 32 cards. Shuffle seeded RNG se hota hai; deck khatam hone par discard pile reshuffle hoti hai. Actual video/rulebook deck isse alag ho sakta hai.
+7. **Board geometry (2-6 players):** outer track lengths `{2: 36, 3: 42, 4: 48, 5: 50, 6: 48}` cells, har player ke liye 5-cell home lane. Starts equally spaced hain. 5th/6th player colours violet/orange hain. Yeh fair default hai, final geometry user confirmation ke baad lock hogi.
+8. **Turn order / starting player:** host seat 0 se shuru karta hai, turn seat order mein chalta hai. Coin toss ya random first player abhi nahi hai.
+9. **Room policies (implemented defaults):** join-after-start blocked hai; explicit leave par player remove hota hai aur host transfer hota hai; lobby host 45s offline rehne par next online player host ban jaata hai; aakhri bacha player abandoned match jeet jaata hai; koi bhi member finished match ke baad rematch start kar sakta hai; turn 90s tak AFK rehne par auto-skip hota hai; 24h purane rooms automatic delete hote hain. Yeh sab code mein live hain, lekin user ne individually confirm nahi kiya - values `lib/game/config.ts` mein change ho sakti hain.
+10. **Reconnect:** same browser mein token save rehne se reconnect hota hai. Cross-device session transfer ya "claim seat" flow nahi hai.
+
+Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/game/engine.ts` change honge; server/view/UI ko mostly chhune ki zaroorat nahi padegi.
+
+## 8. Board, colours aur deck details
+
+- Seats/colours: coral, yellow, blue, green, violet, orange.
+- Current player ka colour board glow, outline aur player chip mein highlight hota hai.
+- Har seat ka reserve area uske start cell ke bahar, home lane andar ki taraf, aur home endpoint centre ke paas hai.
+- 6-player mode mein player chip bar 3-column grid use karta hai taaki naam readable rahein.
+- Board `viewBox="0 0 1000 1000"` par SVG se banta hai; pawns HTML buttons hain taaki touch targets aur accessibility theek rahe.
+- Legal pawns par dashed glowing ring, selected pawn par solid ring, destination par `GO`/capture/`home` marker.
+- Animations `prefers-reduced-motion` par minimize ho jaati hain.
+
+## 9. API surface
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/rooms` | Room create + host session |
+| `POST` | `/api/rooms/[code]/join` | Guest join + session |
+| `GET` | `/api/rooms/[code]/peek` | Public lobby summary (invite page) |
+| `GET` | `/api/rooms/[code]` | Authoritative room view (session required) |
+| `POST` | `/api/rooms/[code]/start` | Host starts match |
+| `POST` | `/api/rooms/[code]/reveal` | Current player reveals a card |
+| `POST` | `/api/rooms/[code]/action` | Move / bomb / swap |
+| `POST` | `/api/rooms/[code]/leave` | Player leaves (lobby, match, or finished room) |
+| `POST` | `/api/rooms/[code]/rematch` | Any room member starts a fresh match after a finished one |
+
+- Session headers: `x-player-id` aur `x-player-token`.
+- Har mutation expected room version par CAS karta hai; stale request `409` leta hai.
+- Client ko kabhi full deck order, discard order ya token hash nahi milta.
+- Auto-pass: `awaitingPass` phase mein server `AUTO_PASS_MS` (2.8s) ke baad turn aage badha deta hai; koi bhi player request auto-pass trigger kar sakta hai, isliye ek band tab bhi match ko block nahi karta.
+- AFK skip: koi bhi player request `TURN_TIMEOUT_MS` (90s) ke baad current turn ko discard karke aage badha deta hai.
+- Polling `GET /api/rooms/[code]` har player ka `last_seen_at` heartbeat bhi update karta hai (10s throttle), jisse online/offline indicator aur lobby host auto-transfer chalta hai.
+
+## 10. Verification
+
+- `npm test` - 33 Vitest tests pass (28 engine + 5 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, slides/blocking, bomb/swap protection, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
+- `npm run test:db` - 13 assertions pass in PGlite/Postgres: schema + migration idempotency, deferrable seat constraint, roster/color compaction without transient unique violations, heartbeat CTE, join lock/seat claim, join-after-start block, 24h cleanup.
+- `npx tsc --noEmit` - pass.
+- `npm run build` - pass (Next.js production build).
+- `node scripts/smoke.mjs` - full 3-player match API test pass; uske baad rematch, mid-match leave, host transfer, last-player finish, rematch guard, lobby host transfer + start bhi pass; no deck/token leakage.
+- `node scripts/screenshots.mjs` - screenshots generated aur manually inspect kiye gaye: mobile home/join/lobby, 3p game with AFK countdown + selected destination, desktop, landscape (844x390), small phone (320x568), 6p mobile/desktop/landscape, winner overlay with Rematch/Leave room.
+
+**Actual device testing:** Android/iPhone par real-device run abhi nahi hua. Chrome DevTools/Playwright viewports se responsive behavior verify kiya gaya hai; iOS Safari safe-area aur address-bar behavior deploy ke baad device par check karna hoga.
+
+## 11. Known limitations / external setup pending
+
+- Neon project provision aur Vercel deployment pending (credentials nahi the).
+- Live Neon par schema/operations ka test pending; PGlite/Postgres local validation pass hai, lekin asli Neon connection par ek baar migration/persistence verify karna hoga.
+- Real Android/iPhone testing pending; Playwright/Chrome viewports se responsive behavior verify hua hai.
+- Spectator mode, chat/emotes, public matchmaking, login, aur room-code manual entry (sirf invite link) intentionally scope se bahar hain - yeh confirmed requirements nahi the.
+- Turn timer/host-idle thresholds product defaults hain; final values user sign-off ke baad change ho sakti hain.
+- In-memory mode single process hai; production mein `DATABASE_URL` zaroori hai.
+- 5-6 player layout visually verify hua hai, lekin final board geometry pending sign-off ke saath badal sakti hai.
+
+## 12. Reference video observations (historical)
+
+- Video mein 4 colours aur turn order red -> yellow -> blue -> green dikhta hai.
+- Visible positive cards: `+1`, `+2`, `+3`, `+5`, `+7`, `+10`, `+11`, `+12`; maximum `+12` confirmed.
+- `-4`, bomb/impact aur separate swap card dikhe.
+- Own occupied position par invalid-move hint, bomb capture, `+7` capture aur swap animation video mein observe hue.
+- Reference local game mein card active player ki taraf rotate hota hai; online multiplayer mein har player apne device par card dekhta hai.
+
+## 13. Next steps
+
+1. User se section 7 ke provisional decisions confirm karwana (priority: reserve counting, slide behavior, bomb/swap reserve eligibility, `-4` in lane, deck, room-policy thresholds).
+2. Neon project + `db/schema.sql` run + Vercel deploy, phir do-device live test (room create/join/action/poll/leave/rematch).
+3. Real Android/iPhone browser testing (safe areas, touch targets, background/resume, AFK timer behavior).
+4. Product sign-off ke baad thresholds/geometry/deck ek hi config file mein update karke tests/build/screenshots rerun karna.
+#   O o p s - a r e n a  
+ 
