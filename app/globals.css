@@ -2204,9 +2204,10 @@ p {
   .home {
     display: flex;
     flex-direction: column;
+    min-height: auto;
     padding: calc(16px + var(--safe-top)) 18px calc(18px + var(--safe-bottom));
     max-width: 640px;
-    overflow: visible;
+    overflow: clip;
   }
 
   .home__glow {
@@ -2215,6 +2216,7 @@ p {
     right: -140px;
     top: 120px;
     transform: none;
+    filter: none;
   }
 
   .home__brand {
@@ -2236,6 +2238,24 @@ p {
   .home__card {
     width: 106px;
     top: 46%;
+    filter: none;
+    will-change: auto;
+  }
+
+  .home__card .card-face {
+    width: 100%;
+    animation: none;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
+  }
+
+  .home__card .card-face__icon,
+  .home__hero h1 em {
+    filter: none;
+  }
+
+  .home__form {
+    backdrop-filter: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
   .home__card--one {
@@ -2278,7 +2298,7 @@ p {
   .home__foot {
     order: 3;
     width: 100%;
-    margin-top: auto;
+    margin-top: 0;
     padding-top: 18px;
   }
 }

@@ -6,6 +6,19 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 
 ---
 
+## Reference UI rebuild and input fixes (2026-11-11)
+
+- Circular track replaced with a connected square board for 2-4 players and a hexagonal board for 5-6. These are display geometries over existing engine cell indices; saved match rules/state remain compatible.
+- Landing, invite page, lobby, cards, controls and result screen now use flat pastel colours. The game surface follows the current player's colour; the board has a purple interior, white track squares and coloured home lanes.
+- Fixed blocking reserve-pawn interaction: reserve pawns were SVG drawings without click/tap handlers. All eligible reserve/track/lane pawns now have button hit targets. Confirm a number move with the destination or the Move pawn button.
+- Fixed board colour lookup after a middle seat leaves a match; lookups now use actual seat IDs rather than array positions.
+- Removed continuous decorative animation and heavy filters from the redesigned presentation.
+- Added request timeouts, database-unavailable feedback and retry for initial room connection failures. Missing production DATABASE_URL now fails explicitly rather than silently creating process-local rooms.
+- Turn countdown updates in a separate component so the entire board is not rerendered every second.
+- Browser check: `node scripts/verify-browser.mjs http://localhost:3013` against a running development server. Covers create/join/start, real reserve taps, move confirmation, two-browser sync/reconnect, six players, middle-seat leave and responsive layouts. Screenshots use the `redesign-` prefix.
+- Local game-flow testing uses the development memory store via a process-only DATABASE_URL override. Actual `.env.local` is unchanged. Live Neon calls from this execution environment fail with outbound network permission errors (EACCES/fetch failed); Vercel-to-Neon end-to-end verification remains pending deployment.
+- Verification after rebuild: 33 engine/service tests and 13 SQL assertions passed; browser tests passed for 2-6 player boards, actual pawn interaction, two-browser reconnect and middle-seat leave. Full API match finished with a valid three-pawn winner after 124 actions, then rematch/host transfer/leave checks passed.
+
 ## 1. Ab kya ban chuka hai (Status)
 
 - 2-6 players ka online multiplayer, invite-link rooms, lobby with open slots, host "Start match".
@@ -94,7 +107,9 @@ DATABASE_URL=postgresql://...
 
 5. Server restart karein. Ab rooms Neon mein persist honge aur multiple Vercel instances ke saath shareable rahenge.
 
-**Live Neon par abhi run nahi hua:** schema aur store queries ko PGlite (WASM Postgres) mein `npm run test:db` se verify kiya gaya hai - deferrable seat constraint, roster compaction, join lock, heartbeat CTE, cleanup sab pass. Asli Neon project provision hone par `db/schema.sql` ek baar chala kar end-to-end persistence verify karna hoga.
+**Neon setup completed (2026-11-11):** dedicated project `oops-game` (`long-block-16065312`), region `aws-ap-southeast-1`, production branch aur database `oops_game` create ho gaye hain. Live database par `rooms`, `players`, indexes aur deferrable seat constraint apply aur verify ho gaye hain. Local `.env.local` mein actual `DATABASE_URL` save hai; yeh gitignored hai. Secrets README mein nahi hain.
+
+**Verification limit:** Neon connector se live SQL verification successful hai. Local Node driver se connection check is environment ke outbound network restriction (`fetch failed`) ke kaaran complete nahi hua. App se room create/join aur persistence ka live end-to-end test deployment ke baad karna baaki hai.
 
 Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane abandoned rooms delete ho jaate hain (`ROOM_TTL_MS`). `db/schema.sql` mein `rooms.updated_at` index isi query ke liye hai.
 
@@ -106,7 +121,7 @@ Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane aban
 4. Deploy karein. `db/schema.sql` deploy se pehle Neon par run ho chuka hona chahiye.
 5. Deploy ke baad ek room create karke do alag browsers/devices se invite link test karein.
 
-**Deployment abhi actual nahi hui hai** - Vercel/Neon credentials available nahi the. Isliye actual deployment ke baad cross-instance polling/persistence ka ek live test baaki hai.
+**Vercel deployment user karega.** Neon setup complete hai. Vercel ke Production aur Preview environments mein `.env.local` wali `DATABASE_URL` privately add karni hai; local env file upload/source commit nahi karna. Deploy ke baad cross-instance polling/persistence ka live test baaki hai.
 
 ### Transport note
 
@@ -253,8 +268,8 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 11. Known limitations / external setup pending
 
-- Neon project provision aur Vercel deployment pending (credentials nahi the).
-- Live Neon par schema/operations ka test pending; PGlite/Postgres local validation pass hai, lekin asli Neon connection par ek baar migration/persistence verify karna hoga.
+- Neon project aur live schema provision/verify ho gaye hain; Vercel deployment user karega.
+- App-to-Neon room operations/persistence ka end-to-end test pending hai; local outbound network restriction ke kaaran Node connection test `fetch failed` hua. Connector se live database/schema verification pass hai.
 - Real Android/iPhone testing pending; Playwright/Chrome viewports se responsive behavior verify hua hai.
 - Spectator mode, chat/emotes, public matchmaking, login, aur room-code manual entry (sirf invite link) intentionally scope se bahar hain - yeh confirmed requirements nahi the.
 - Turn timer/host-idle thresholds product defaults hain; final values user sign-off ke baad change ho sakti hain.
@@ -272,7 +287,7 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 ## 13. Next steps
 
 1. User se section 7 ke provisional decisions confirm karwana (priority: reserve counting, slide behavior, bomb/swap reserve eligibility, `-4` in lane, deck, room-policy thresholds).
-2. Neon project + `db/schema.sql` run + Vercel deploy, phir do-device live test (room create/join/action/poll/leave/rematch).
+2. Neon project/schema ready hai. User Vercel par `DATABASE_URL` configure karke deploy kare, phir do-device live test (room create/join/action/poll/leave/rematch).
 3. Real Android/iPhone browser testing (safe areas, touch targets, background/resume, AFK timer behavior).
 4. Product sign-off ke baad thresholds/geometry/deck ek hi config file mein update karke tests/build/screenshots rerun karna.
 #   O o p s - a r e n a  

@@ -1,75 +1,11 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
-import {
-  COLORS,
-  entryCell,
-  pawnKey,
-  slideStartCell,
-} from "@/lib/game/config";
+import { memo, type CSSProperties, type ReactNode } from "react";
+import { COLORS, entryCell, pawnKey, slideStartCell } from "@/lib/game/config";
 import type { NumberMove, PawnLocation } from "@/lib/game/types";
 import type { PublicGame, PublicPlayer } from "@/lib/game/view";
 
-const CX = 500;
-const CY = 500;
-const RING_RADIUS = 390;
-const LANE_OUTER = 345;
-const LANE_INNER = 173;
-const HOME_RADIUS = 128;
-const RESERVE_RADIUS = 452;
-const ARROW_RADIUS = 409;
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-function polar(radius: number, angleDegrees: number): Point {
-  const radians = (angleDegrees * Math.PI) / 180;
-  return {
-    x: CX + radius * Math.cos(radians),
-    y: CY + radius * Math.sin(radians),
-  };
-}
-
-function angleFor(index: number, trackLength: number): number {
-  return -90 + (index * 360) / trackLength;
-}
-
-function tangentFor(angleDegrees: number): Point {
-  const radians = (angleDegrees * Math.PI) / 180;
-  return { x: -Math.sin(radians), y: Math.cos(radians) };
-}
-
-function laneRadius(step: number, laneLength: number): number {
-  if (laneLength <= 1) return LANE_OUTER;
-  return (
-    LANE_OUTER -
-    ((LANE_OUTER - LANE_INNER) * step) / (laneLength - 1)
-  );
-}
-
-function locationPoint(
-  location: PawnLocation,
-  player: PublicPlayer,
-  game: PublicGame,
-): Point | null {
-  const angle = angleFor(entryCell(game.board, player.seat), game.board.trackLength);
-  if (location.zone === "track") {
-    return polar(
-      RING_RADIUS,
-      angleFor(location.cell, game.board.trackLength),
-    );
-  }
-  if (location.zone === "lane") {
-    return polar(laneRadius(location.step, game.board.laneLength), angle);
-  }
-  if (location.zone === "home") {
-    return polar(HOME_RADIUS, angle);
-  }
-  return null;
-}
-
+type Point = { x: number; y: number };
 interface BoardProps {
   game: PublicGame;
   players: PublicPlayer[];
@@ -83,510 +19,104 @@ interface BoardProps {
   onDestinationTap: () => void;
 }
 
-export function Board({
-  game,
-  players,
-  selectedPawn,
-  selectableOwn,
-  targetKeys,
-  destination,
-  busy,
-  center,
-  onPawnTap,
-  onDestinationTap,
-}: BoardProps) {
-  const { board } = game;
-  const orderedPlayers = [...players].sort((a, b) => a.seat - b.seat);
-  const turnPlayer =
-    orderedPlayers.find((player) => player.seat === game.turnSeat) ??
-    orderedPlayers[0];
-  const activeColor = COLORS[turnPlayer?.color ?? "coral"];
-
-  const startSeatByCell = new Map<number, number>();
-  const slideSeatByCell = new Map<number, number>();
-  for (const player of orderedPlayers) {
-    startSeatByCell.set(board.starts[player.seat], player.seat);
-    const start = slideStartCell(board, player.seat);
-    for (let offset = 0; offset < board.slideLength; offset++) {
-      slideSeatByCell.set(
-        (start + offset) % board.trackLength,
-        player.seat,
-      );
+// Four-sided reference board for 2-4 seats; a connected hexagon for 5-6.
+// Geometry only: engine cell indices and saved matches stay unchanged.
+function geometry(game: PublicGame) {
+  const sides = game.board.starts.length > 4 ? 6 : 4;
+  const vertices: Point[] = sides === 4
+    ? [{ x: 960, y: 960 }, { x: 40, y: 960 }, { x: 40, y: 40 }, { x: 960, y: 40 }]
+    : Array.from({ length: 6 }, (_, i) => {
+      const a = (30 + i * 60) * Math.PI / 180;
+      return { x: 500 + Math.cos(a) * 465, y: 500 + Math.sin(a) * 465 };
+    });
+  const length = game.board.trackLength;
+  const cellSize = sides === 4 ? 920 / (length / 4) : 465 / (length / 6);
+  const position = (cell: number) => {
+    const t = (((cell + 3) % length + length) % length) * sides / length;
+    const side = Math.floor(t), f = t - side;
+    const a = vertices[side], b = vertices[(side + 1) % sides];
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    return { x: a.x + dx * f, y: a.y + dy * f, tx: dx / d, ty: dy / d, nx: -dy / d, ny: dx / d };
+  };
+  // Choose the inward normal independently of polygon winding.
+  const gate = (seat: number) => {
+    const p = position(entryCell(game.board, seat));
+    const sign = p.nx * (500 - p.x) + p.ny * (500 - p.y) > 0 ? 1 : -1;
+    return { ...p, nx: p.nx * sign, ny: p.ny * sign };
+  };
+  const laneSpacing = sides === 4 ? 50 : 38;
+  const location = (loc: PawnLocation, player: PublicPlayer, index = 0): Point => {
+    if (loc.zone === "track") return position(loc.cell);
+    const g = gate(player.seat);
+    if (loc.zone === "reserve") {
+      const offsets = [{ t: 115, n: 125 }, { t: 85, n: 170 }, { t: 145, n: 170 }];
+      const o = offsets[index];
+      return { x: g.x + g.tx * o.t + g.nx * o.n, y: g.y + g.ty * o.t + g.ny * o.n };
     }
+    const depth = loc.zone === "lane" ? (loc.step + 1) * laneSpacing : (game.board.laneLength + 1) * laneSpacing;
+    const offset = loc.zone === "home" ? (index - 1) * 19 : 0;
+    return { x: g.x + g.nx * depth + g.tx * offset, y: g.y + g.ny * depth + g.ty * offset };
+  };
+  return { sides, vertices, position, gate, location, cellSize, laneSpacing };
+}
+
+export const Board = memo(function Board({ game, players, selectedPawn, selectableOwn, targetKeys, destination, busy, center, onPawnTap, onDestinationTap }: BoardProps) {
+  const geo = geometry(game);
+  const turn = players.find(p => p.seat === game.turnSeat) ?? players[0];
+  const active = COLORS[turn?.color ?? "coral"];
+  const owner = (seat: number) => players.find(p => p.seat === seat);
+  const cellColors = new Map<number, string>();
+  // Use original board seats even if someone leaves mid-match.
+  for (let seat = 0; seat < game.board.starts.length; seat++) {
+    const player = owner(seat);
+    if (!player) continue;
+    for (let i = 0; i < game.board.slideLength; i++) cellColors.set((slideStartCell(game.board, seat) + i) % game.board.trackLength, COLORS[player.color].hex);
   }
-
-  const doomedKeys = new Set(
-    (destination?.captures ?? []).map((capture) =>
-      pawnKey(capture.playerId, capture.pawnIndex),
-    ),
-  );
-
-  const destinationPoint = destination
-    ? locationPoint(destination.to, turnPlayer, game)
-    : null;
-
-  const boardStyle = {
-    "--active-color": activeColor.hex,
-    "--active-glow": activeColor.glow,
-  } as CSSProperties;
-
+  const point = destination ? geo.location(destination.to, turn) : null;
   return (
-    <div className="board" style={boardStyle} role="group" aria-label="Oops game board">
-      <svg
-        className="board__svg"
-        viewBox="0 0 1000 1000"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <defs>
-          <radialGradient id="board-bg" cx="50%" cy="45%" r="72%">
-            <stop offset="0%" stopColor="#2f2749" />
-            <stop offset="70%" stopColor="#241e3a" />
-            <stop offset="100%" stopColor="#1b162d" />
-          </radialGradient>
-          <radialGradient id="board-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={activeColor.hex} stopOpacity="0.15" />
-            <stop offset="100%" stopColor={activeColor.hex} stopOpacity="0" />
-          </radialGradient>
-          <filter id="board-shadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="12" stdDeviation="18" floodColor="#08050f" floodOpacity="0.45" />
-          </filter>
-          {Object.values(COLORS).map((color) => (
-            <marker
-              key={color.id}
-              id={`slide-arrow-${color.id}`}
-              viewBox="0 0 14 14"
-              refX="10"
-              refY="7"
-              markerWidth="14"
-              markerHeight="14"
-              markerUnits="userSpaceOnUse"
-              orient="auto"
-            >
-              <path d="M0 1 L14 7 L0 13 L3.5 7 Z" fill={color.hex} />
-            </marker>
-          ))}
-        </defs>
-
-        <rect
-          x="8"
-          y="8"
-          width="984"
-          height="984"
-          rx="62"
-          fill="url(#board-bg)"
-          stroke="#493d69"
-          strokeWidth="2"
-        />
-        <rect
-          x="8"
-          y="8"
-          width="984"
-          height="984"
-          rx="62"
-          fill="url(#board-glow)"
-        />
-
-        <circle
-          cx={CX}
-          cy={CY}
-          r="472"
-          fill="none"
-          stroke="#77669e"
-          strokeOpacity="0.18"
-          strokeWidth="1.5"
-          strokeDasharray="2 10"
-        />
-        <circle
-          cx={CX}
-          cy={CY}
-          r="424"
-          fill="none"
-          stroke={activeColor.hex}
-          strokeOpacity="0.2"
-          strokeWidth="10"
-        />
-
-        {orderedPlayers.map((player) => {
-          const color = COLORS[player.color];
-          const gateAngle = angleFor(
-            entryCell(board, player.seat),
-            board.trackLength,
-          );
-          const from = polar(155, gateAngle);
-          const to = polar(374, gateAngle);
-          return (
-            <line
-              key={`spoke-${player.id}`}
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
-              stroke={color.hex}
-              strokeOpacity="0.07"
-              strokeWidth="20"
-              strokeLinecap="round"
-            />
-          );
+    <div className={`board board--${geo.sides}`} style={{ "--active-color": active.hex } as CSSProperties} role="group" aria-label="Oops game board">
+      <svg className="board__svg" viewBox="0 0 1000 1000" aria-hidden="true">
+        <rect width="1000" height="1000" fill="#50465c" />
+        <polygon points={geo.vertices.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#dcd7d0" strokeWidth={geo.cellSize} strokeLinejoin="miter" />
+        {Array.from({ length: game.board.trackLength }, (_, cell) => {
+          const p = geo.position(cell), color = cellColors.get(cell);
+          const startPlayer = players.find(player => game.board.starts[player.seat] === cell);
+          const slideStart = players.find(player => slideStartCell(game.board, player.seat) === cell);
+          return <g key={cell} transform={`translate(${p.x} ${p.y}) rotate(${Math.atan2(p.ty, p.tx) * 180 / Math.PI})`}>
+            <rect x={-geo.cellSize / 2} y={-geo.cellSize / 2} width={geo.cellSize} height={geo.cellSize} fill="#fffdf5" stroke="#c1b9b0" strokeWidth="3" />
+            {color && <rect x={-geo.cellSize / 2} y={-geo.cellSize * .16} width={geo.cellSize} height={geo.cellSize * .32} fill={color} opacity=".5" />}
+            {startPlayer && <circle r={geo.cellSize * .29} fill={COLORS[startPlayer.color].hex} />}
+            {slideStart && <path d="M -12 -18 L 7 0 L -12 18 M 4 -18 L 23 0 L 4 18" fill="none" stroke={COLORS[slideStart.color].hex} strokeWidth="10" />}
+          </g>;
         })}
-
-        {Array.from({ length: board.trackLength }, (_, cell) => {
-          const angle = angleFor(cell, board.trackLength);
-          const point = polar(RING_RADIUS, angle);
-          const startSeat = startSeatByCell.get(cell);
-          const slideSeat = slideSeatByCell.get(cell);
-          const startColor =
-            startSeat === undefined ? null : COLORS[orderedPlayers[startSeat].color];
-          const slideColor =
-            slideSeat === undefined ? null : COLORS[orderedPlayers[slideSeat].color];
-          const color = startColor ?? slideColor;
-
-          return (
-            <g
-              key={`cell-${cell}`}
-              transform={`translate(${point.x} ${point.y}) rotate(${angle + 90})`}
-            >
-              <rect
-                x="-18"
-                y="-13"
-                width="36"
-                height="26"
-                rx="7"
-                fill={
-                  startColor
-                    ? startColor.hex
-                    : slideColor
-                      ? slideColor.hex
-                      : "#352c52"
-                }
-                fillOpacity={startColor ? 0.28 : slideColor ? 0.17 : 1}
-                stroke={color ? color.hex : "#4b3f6b"}
-                strokeOpacity={startColor ? 0.95 : slideColor ? 0.62 : 0.9}
-                strokeWidth={startColor ? 2.2 : 1.1}
-              />
-              {startColor && (
-                <circle r="3.8" fill={startColor.hex} fillOpacity="0.95" />
-              )}
-            </g>
-          );
+        {players.map(player => {
+          const g = geo.gate(player.seat), color = COLORS[player.color];
+          const angle = Math.atan2(g.ny, g.nx) * 180 / Math.PI;
+          const home = geo.location({ zone: "home" }, player, 1);
+          const reserve = geo.location({ zone: "reserve" }, player, 1);
+          return <g key={player.id}>
+            <circle cx={home.x} cy={home.y} r="49" fill={color.hex} />
+            {Array.from({ length: game.board.laneLength }, (_, step) => {
+              const p = geo.location({ zone: "lane", step }, player);
+              return <rect key={step} x={-geo.laneSpacing / 2} y="-27" width={geo.laneSpacing} height="54" transform={`translate(${p.x} ${p.y}) rotate(${angle})`} fill={color.hex} stroke="#50465c" strokeWidth="3" />;
+            })}
+            <path d={`M ${home.x - g.nx * 28 - g.tx * 22} ${home.y - g.ny * 28 - g.ty * 22} L ${home.x + g.nx * 12} ${home.y + g.ny * 12} L ${home.x - g.nx * 28 + g.tx * 22} ${home.y - g.ny * 28 + g.ty * 22}`} fill="#fffdf5" />
+            <circle cx={reserve.x + g.tx * 30} cy={reserve.y + g.ty * 30 - g.ny * 15} r="65" fill={color.hex} opacity=".35" />
+            {[0,1,2].map(i => { const p=geo.location({zone:"reserve"},player,i);return <circle key={i} cx={p.x} cy={p.y} r="25" fill={color.hex} opacity=".35"/>;})}
+          </g>;
         })}
-
-        {orderedPlayers.map((player) => {
-          const color = COLORS[player.color];
-          const startAngle = angleFor(
-            slideStartCell(board, player.seat),
-            board.trackLength,
-          );
-          const endAngle = angleFor(
-            entryCell(board, player.seat),
-            board.trackLength,
-          );
-          const from = polar(ARROW_RADIUS, startAngle + 0.4);
-          const to = polar(ARROW_RADIUS, endAngle);
-          const largeArc = 0;
-          return (
-            <path
-              key={`slide-${player.id}`}
-              d={`M ${from.x} ${from.y} A ${ARROW_RADIUS} ${ARROW_RADIUS} 0 ${largeArc} 1 ${to.x} ${to.y}`}
-              fill="none"
-              stroke={color.hex}
-              strokeOpacity="0.55"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              markerEnd={`url(#slide-arrow-${color.id})`}
-            />
-          );
-        })}
-
-        {orderedPlayers.map((player) => {
-          const color = COLORS[player.color];
-          const gateAngle = angleFor(
-            entryCell(board, player.seat),
-            board.trackLength,
-          );
-
-          return (
-            <g key={`lane-${player.id}`}>
-              <line
-                x1={polar(RING_RADIUS - 17, gateAngle).x}
-                y1={polar(RING_RADIUS - 17, gateAngle).y}
-                x2={polar(laneRadius(0, board.laneLength) + 17, gateAngle).x}
-                y2={polar(laneRadius(0, board.laneLength) + 17, gateAngle).y}
-                stroke={color.hex}
-                strokeOpacity="0.6"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              {Array.from({ length: board.laneLength }, (_, step) => {
-                const point = polar(
-                  laneRadius(step, board.laneLength),
-                  gateAngle,
-                );
-                return (
-                  <g
-                    key={`lane-cell-${player.id}-${step}`}
-                    transform={`translate(${point.x} ${point.y}) rotate(${gateAngle + 90})`}
-                  >
-                    <rect
-                      x="-15"
-                      y="-16"
-                      width="30"
-                      height="32"
-                      rx="9"
-                      fill={color.hex}
-                      fillOpacity={0.1 + step * 0.055}
-                      stroke={color.hex}
-                      strokeOpacity={0.45 + step * 0.06}
-                      strokeWidth="1.4"
-                    />
-                    <circle
-                      r="2.6"
-                      fill={color.hex}
-                      fillOpacity={0.65}
-                    />
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
-
-        {orderedPlayers.map((player) => {
-          const color = COLORS[player.color];
-          const startAngle = angleFor(board.starts[player.seat], board.trackLength);
-          const center = polar(RESERVE_RADIUS, startAngle);
-          const tangent = tangentFor(startAngle);
-          const pawns = game.pawns[player.id] ?? [];
-          const connectorFrom = polar(RESERVE_RADIUS - 28, startAngle);
-          const connectorTo = polar(RING_RADIUS + 18, startAngle);
-
-          return (
-            <g key={`reserve-${player.id}`}>
-              <line
-                x1={connectorFrom.x}
-                y1={connectorFrom.y}
-                x2={connectorTo.x}
-                y2={connectorTo.y}
-                stroke={color.hex}
-                strokeOpacity="0.28"
-                strokeWidth="2"
-                strokeDasharray="3 5"
-              />
-              <g
-                transform={`translate(${center.x} ${center.y}) rotate(${startAngle + 90})`}
-              >
-                <rect
-                  x="-50"
-                  y="-28"
-                  width="100"
-                  height="56"
-                  rx="18"
-                  fill={color.hex}
-                  fillOpacity="0.09"
-                  stroke={color.hex}
-                  strokeOpacity="0.35"
-                  strokeWidth="1.5"
-                />
-              </g>
-              {pawns.map((location, index) => {
-                const offset = (index - 1) * 29;
-                const slot = {
-                  x: center.x + tangent.x * offset,
-                  y: center.y + tangent.y * offset,
-                };
-                const isReserve = location.zone === "reserve";
-                return (
-                  <g key={`reserve-pawn-${player.id}-${index}`}>
-                    {isReserve ? (
-                      <>
-                        <circle
-                          cx={slot.x}
-                          cy={slot.y}
-                          r="10.5"
-                          fill={color.hex}
-                          stroke={color.deep}
-                          strokeWidth="1.6"
-                        />
-                        <circle
-                          cx={slot.x - 3}
-                          cy={slot.y - 3}
-                          r="2.4"
-                          fill="#ffffff"
-                          fillOpacity="0.55"
-                        />
-                      </>
-                    ) : (
-                      <circle
-                        cx={slot.x}
-                        cy={slot.y}
-                        r="9.5"
-                        fill="none"
-                        stroke={color.hex}
-                        strokeOpacity="0.22"
-                        strokeWidth="1.4"
-                        strokeDasharray="2 3"
-                      />
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
-
-        {orderedPlayers.map((player) => {
-          const color = COLORS[player.color];
-          const gateAngle = angleFor(
-            entryCell(board, player.seat),
-            board.trackLength,
-          );
-          const center = polar(HOME_RADIUS, gateAngle);
-          const tangent = tangentFor(gateAngle);
-          const pawns = game.pawns[player.id] ?? [];
-
-          return (
-            <g key={`home-${player.id}`}>
-              <circle
-                cx={center.x}
-                cy={center.y}
-                r="25"
-                fill={color.hex}
-                fillOpacity="0.13"
-                stroke={color.hex}
-                strokeOpacity="0.85"
-                strokeWidth="2"
-              />
-              <circle
-                cx={center.x}
-                cy={center.y}
-                r="18"
-                fill="none"
-                stroke={color.hex}
-                strokeOpacity="0.3"
-                strokeWidth="1"
-                strokeDasharray="2 4"
-              />
-              {pawns.map((location, index) => {
-                const offset = (index - 1) * 14;
-                const slot = {
-                  x: center.x + tangent.x * offset,
-                  y: center.y + tangent.y * offset,
-                };
-                const isHome = location.zone === "home";
-                return (
-                  <circle
-                    key={`home-pip-${player.id}-${index}`}
-                    cx={slot.x}
-                    cy={slot.y}
-                    r="5"
-                    fill={isHome ? color.hex : "none"}
-                    stroke={color.hex}
-                    strokeOpacity={isHome ? 1 : 0.35}
-                    strokeWidth="1.2"
-                  />
-                );
-              })}
-            </g>
-          );
-        })}
-
-        <circle
-          cx={CX}
-          cy={CY}
-          r="94"
-          fill="#171226"
-          fillOpacity="0.72"
-          stroke="#5a4b83"
-          strokeOpacity="0.4"
-          strokeWidth="1.5"
-        />
       </svg>
-
-      {orderedPlayers.map((player) => {
-        const color = COLORS[player.color];
-        const pawns = game.pawns[player.id] ?? [];
-        return pawns.map((location, pawnIndex) => {
-          if (location.zone === "reserve" || location.zone === "home") {
-            return null;
-          }
-          const point = locationPoint(location, player, game);
-          if (!point) return null;
-          const key = pawnKey(player.id, pawnIndex);
-          const eligible =
-            player.id === game.turnPlayerId &&
-            selectableOwn.includes(pawnIndex);
-          const targetable = targetKeys.includes(key);
-          const selected =
-            player.id === game.turnPlayerId && selectedPawn === pawnIndex;
-          const doomed = doomedKeys.has(key);
-          const interactive = eligible || targetable;
-
-          return (
-            <button
-              key={`pawn-${key}`}
-              type="button"
-              className={[
-                "board-pawn",
-                eligible ? "is-eligible" : "",
-                targetable ? "is-target" : "",
-                selected ? "is-selected" : "",
-                doomed ? "is-doomed" : "",
-                interactive ? "is-interactive" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              style={{
-                left: `${point.x / 10}%`,
-                top: `${point.y / 10}%`,
-                "--pawn-color": color.hex,
-                "--pawn-deep": color.deep,
-                "--pawn-soft": color.soft,
-              } as CSSProperties}
-              onClick={() => onPawnTap(player.id, pawnIndex)}
-              disabled={!interactive || busy}
-              aria-label={`${player.name}, pawn ${pawnIndex + 1} on ${location.zone === "track" ? `track ${location.cell}` : `home lane`}`}
-              aria-pressed={selected}
-            >
-              <span className="board-pawn__ring" aria-hidden />
-              <span className="board-pawn__body" aria-hidden>
-                <span className="board-pawn__shine" />
-                <span className="board-pawn__num">{pawnIndex + 1}</span>
-              </span>
-            </button>
-          );
-        });
-      })}
-
-      {destinationPoint && (
-        <button
-          type="button"
-          className={`board-dest${destination?.captures.length ? " has-capture" : ""}${destination?.finishes ? " is-home" : ""}`}
-          style={{
-            left: `${destinationPoint.x / 10}%`,
-            top: `${destinationPoint.y / 10}%`,
-          }}
-          onClick={onDestinationTap}
-          disabled={busy}
-          aria-label={
-            destination?.finishes
-              ? "Move pawn home"
-              : destination?.captures.length
-                ? "Move here and capture"
-                : "Move here"
-          }
-        >
-          <span className="board-dest__pulse" aria-hidden />
-          <span className="board-dest__core" aria-hidden>
-            {destination?.finishes
-              ? "★"
-              : destination?.captures.length
-                ? "!"
-                : "GO"}
-          </span>
-        </button>
-      )}
-
+      {players.flatMap(player => (game.pawns[player.id] ?? []).map((loc, index) => {
+        const p = geo.location(loc, player, index), color = COLORS[player.color];
+        const eligible = player.id === game.turnPlayerId && selectableOwn.includes(index);
+        const target = targetKeys.includes(pawnKey(player.id, index));
+        const selected = player.id === game.turnPlayerId && selectedPawn === index;
+        return <button key={`${player.id}-${index}`} type="button" className={`flat-pawn${eligible ? " is-eligible" : ""}${target ? " is-target" : ""}${selected ? " is-selected" : ""}${loc.zone === "home" ? " is-home" : ""}`} style={{left:`${p.x/10}%`,top:`${p.y/10}%`,"--pawn-color":color.hex,"--pawn-deep":color.deep} as CSSProperties} disabled={busy || !(eligible || target)} onClick={()=>onPawnTap(player.id,index)} aria-label={`${player.name}, pawn ${index+1} in ${loc.zone}`} aria-pressed={selected}>
+          <span className="flat-pawn__disc"><span /></span>
+        </button>;
+      }))}
+      {point && <button type="button" className="flat-destination" style={{left:`${point.x/10}%`,top:`${point.y/10}%`}} disabled={busy} onClick={onDestinationTap} aria-label={destination?.finishes ? "Move pawn home" : "Move here"}>✓</button>}
       <div className="board__center">{center}</div>
     </div>
   );
-}
+});

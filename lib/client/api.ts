@@ -40,11 +40,18 @@ async function request<T>(
     headers["x-player-token"] = session.token;
   }
 
-  const response = await fetch(path, {
+  let response: Response;
+  try {
+  response = await fetch(path, {
     ...options,
     headers: { ...headers, ...options.headers },
     cache: "no-store",
+    signal: options.signal ?? AbortSignal.timeout(20000),
   });
+  } catch (cause) {
+    const timedOut = cause instanceof Error && (cause.name === "TimeoutError" || cause.name === "AbortError");
+    throw new ApiError(0, timedOut ? "Connection took too long. Please try again." : "Couldn't connect. Check your internet and try again.", "connection_failed");
+  }
 
   let payload: unknown = null;
   try {

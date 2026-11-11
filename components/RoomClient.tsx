@@ -125,6 +125,7 @@ export function RoomClient({ code }: RoomClientProps) {
           return;
         }
         setStale(true);
+        setFatalError(cause instanceof Error ? cause.message : "Couldn't reconnect to this room. Please try again.");
         setLoading(false);
       }
       if (!cancelled) {
@@ -426,6 +427,9 @@ export function RoomClient({ code }: RoomClientProps) {
             <p className="join-card__eyebrow">Room unavailable</p>
             <h1>Can't open this room.</h1>
             <p className="join-card__copy">{fatalError}</p>
+            <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+              Try again
+            </button>
             <button type="button" className="btn btn--primary" onClick={exit}>
               Back to home
             </button>

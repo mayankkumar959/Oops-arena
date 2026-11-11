@@ -76,17 +76,13 @@ export function HomeClient() {
       </header>
 
       <section className="home__hero">
-        <p className="home__eyebrow">
-          <SparkIcon /> The card-powered board game
-        </p>
+        <p className="home__eyebrow">2–6 friends. One board.</p>
         <h1>
-          No dice.
-          <br />
-          Just <em>Oops!</em>
+          Oops<em>!</em>
         </h1>
         <p className="home__lede">
-          Draw a card, move a pawn, and send your friends back to the start.
-          First to bring all three pawns home wins the whole thing.
+          A card. A move. A little friendly revenge.
+          Get your three pawns home before your friends do.
         </p>
 
         <div className="home__stats">
@@ -124,7 +120,7 @@ export function HomeClient() {
               disabled={busy}
             >
               {busy ? <Spinner /> : <SparkIcon />}
-              Create a room
+              {busy ? "Creating room…" : "Create a room"}
             </button>
           </div>
           {error && <p className="inline-error">{error}</p>}
@@ -153,9 +149,9 @@ export function HomeClient() {
       </section>
 
       <footer className="home__foot">
-        <span>Made for the group chat.</span>
+        <span>No downloads. Just share your room link.</span>
         <span className="home__foot-dot" />
-        <span>Portrait-first · touch-ready</span>
+        <span>Let’s play.</span>
       </footer>
     </main>
   );

@@ -1,4 +1,5 @@
 export type StoreErrorCode =
+  | "database_not_configured"
   | "not_found"
   | "full"
   | "started"

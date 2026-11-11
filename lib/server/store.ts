@@ -529,7 +529,10 @@ let warnedMemoryStore = false;
 export function getStore(): RoomStore {
   const url = process.env.DATABASE_URL?.trim();
   if (!url) {
-    if (process.env.NODE_ENV === "production" && !warnedMemoryStore) {
+    if (process.env.NODE_ENV === "production") {
+      throw new StoreError("database_not_configured", "DATABASE_URL is missing from the server environment.");
+    }
+    if (!warnedMemoryStore) {
       warnedMemoryStore = true;
       console.warn(
         "[oops] DATABASE_URL is not set - using an in-memory store. Rooms will not survive across server instances.",

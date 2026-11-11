@@ -77,6 +77,20 @@ function clockLabel(seconds: number): string {
   return `${minutes}:${rest}`;
 }
 
+function TurnClock({ deadline }: { deadline: number }) {
+  const [clock, setClock] = useState<number | null>(null);
+  useEffect(() => {
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [deadline]);
+  if (clock === null) return null;
+  const seconds = Math.max(0, Math.ceil((deadline - clock) / 1000));
+  return <p className={`action-panel__clock${seconds <= 15 ? " is-low" : ""}`} aria-live="off">
+    {seconds <= 0 ? "Time up — skipping turn…" : `Auto-skip in ${clockLabel(seconds)}`}
+  </p>;
+}
+
 export function GameScreen({
   view,
   busy,
@@ -92,7 +106,6 @@ export function GameScreen({
   const [selectedPawn, setSelectedPawn] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [turnFlash, setTurnFlash] = useState(false);
-  const [clock, setClock] = useState<number | null>(null);
   const lastEventId = useRef<number | null>(null);
 
   const isMyTurn = Boolean(
@@ -119,13 +132,6 @@ export function GameScreen({
     return () => window.clearTimeout(timer);
   }, [game?.turnNumber, isMyTurn]);
 
-  const timerActive = Boolean(game && game.phase !== "finished");
-  useEffect(() => {
-    if (!timerActive) return;
-    setClock(Date.now());
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [timerActive, game?.turnNumber, game?.turnDeadline]);
 
   useEffect(() => {
     // A rematch reuses this component, but event ids restart at 1.
@@ -220,12 +226,6 @@ export function GameScreen({
 
   if (!game) return null;
 
-  const secondsLeft =
-    game.phase !== "finished" &&
-    game.turnDeadline !== null &&
-    clock !== null
-      ? Math.max(0, Math.ceil((game.turnDeadline - clock) / 1000))
-      : null;
 
   const handlePawnTap = (playerId: string, pawnIndex: number) => {
     if (busy || !isMyTurn) return;
@@ -330,7 +330,7 @@ export function GameScreen({
   return (
     <div
       className={`game-screen${view.players.length > 4 ? " game-screen--many" : ""}`}
-      style={{ "--turn-color": activeColor.hex } as CSSProperties}
+      style={{ "--turn-color": activeColor.hex, "--turn-soft": activeColor.soft } as CSSProperties}
     >
       <header className="room-header">
         <button
@@ -433,16 +433,7 @@ export function GameScreen({
           </p>
           <h2 className="action-panel__title">{title}</h2>
           <p className="action-panel__hint">{hint}</p>
-          {secondsLeft !== null && (
-            <p
-              className={`action-panel__clock${secondsLeft <= 15 ? " is-low" : ""}`}
-              aria-live="off"
-            >
-              {secondsLeft <= 0
-                ? "Time up — skipping turn…"
-                : `Auto-skip in ${clockLabel(secondsLeft)}`}
-            </p>
-          )}
+          {game.phase !== "finished" && game.turnDeadline !== null && <TurnClock deadline={game.turnDeadline} />}
           {game.phase === "awaitingPass" && (
             <div className="autopass-bar" key={game.phaseStartedAt}>
               <span />
@@ -463,6 +454,12 @@ export function GameScreen({
             </button>
           )}
           {selectedPawn !== null && isMyTurn && (
+            <>
+            {destination && (
+              <button type="button" className="btn btn--primary" disabled={busy} onClick={handleDestinationTap}>
+                {busy ? <Spinner /> : null} Move pawn
+              </button>
+            )}
             <button
               type="button"
               className="btn btn--ghost"
@@ -471,6 +468,7 @@ export function GameScreen({
             >
               Cancel
             </button>
+            </>
           )}
           {!isMyTurn && game.phase !== "finished" && (
             <button

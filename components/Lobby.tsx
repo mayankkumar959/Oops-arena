@@ -105,7 +105,7 @@ export function Lobby({
           <p className="lobby-hero__eyebrow">
             <SparkIcon /> Room ready
           </p>
-          <h1>Bring your people.</h1>
+          <h1>Room for your friends.</h1>
           <p>
             Share the invite link. Everyone joins on their own phone — no app,
             no dice, just cards.

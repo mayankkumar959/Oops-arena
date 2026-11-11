@@ -1,3 +1,5 @@
+import { StoreError } from "./store-error";
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -26,6 +28,10 @@ export function errorResponse(error: unknown): Response {
     );
   }
   console.error("[oops] unhandled server error", error);
+  if ((error instanceof StoreError && error.code === "database_not_configured") ||
+      (error instanceof Error && /Error connecting to database|fetch failed|connection refused|password authentication failed/i.test(error.message))) {
+    return jsonResponse({ error: "The game server cannot reach its database. Please try again shortly.", code: "database_unavailable" }, 503);
+  }
   return jsonResponse(
     { error: "Something went wrong on the server.", code: "internal" },
     500,
