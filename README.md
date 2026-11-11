@@ -8,6 +8,8 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 
 ## Reference UI rebuild and input fixes (2026-11-11)
 
+- Sound: short low wooden knocks play only on fresh numeric pawn-movement events, with one knock per path step (reserve release: one knock). Card draw, buttons, turns, capture notifications, bomb/swap effects and winner UI stay silent. Web Audio unlocks silently on a user gesture; old events are not replayed on rejoin, hidden tabs stay silent, and audio stops on leaving the game.
+
 - Circular track replaced with a connected square board for 2-4 players and a hexagonal board for 5-6. These are display geometries over existing engine cell indices; saved match rules/state remain compatible.
 - Landing, invite page, lobby, cards, controls and result screen now use flat pastel colours. The game surface follows the current player's colour; the board has a purple interior, white track squares and coloured home lanes.
 - Fixed blocking reserve-pawn interaction: reserve pawns were SVG drawings without click/tap handlers. All eligible reserve/track/lane pawns now have button hit targets. Confirm a number move with the destination or the Move pawn button.

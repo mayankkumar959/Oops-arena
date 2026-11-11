@@ -9,6 +9,14 @@ const contexts = [];
 async function pageAt(width = 390, height = 844) {
   const c = await browser.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: true });
   contexts.push(c);
+  await c.addInitScript(() => {
+    window.__pawnSoundStarts = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.__pawnSoundStarts++;
+      return start.apply(this, args);
+    };
+  });
   const p = await c.newPage();
   p.on('pageerror', e => errors.push(e.message));
   return p;
@@ -62,7 +70,9 @@ try {
     const p = pages[index];
     console.log('Turn', view.game.turnNumber, view.game.phase, index);
     if (view.game.phase === 'awaitingDraw') {
+      const soundBefore = await p.evaluate(() => window.__pawnSoundStarts);
       await Promise.all([p.waitForResponse(r=>r.url().endsWith('/reveal') && r.request().method()==='POST'),p.getByRole('button', { name: 'Draw card', exact: true }).first().click({timeout:12000})]);
+      if(moved===0 && await p.evaluate(() => window.__pawnSoundStarts)!==soundBefore)throw new Error('Card draw emitted a sound');
     }
     const next = (await request(`/api/rooms/${code}`, 'GET', undefined, sessions[0])).room;
     if (next.game.phase !== 'awaitingMove' || next.game.card.kind !== 'move') continue;
@@ -75,6 +85,10 @@ try {
     moved++;
   }
   if (moved < 3) throw new Error('Could not complete three pawn moves from browser');
+  await host.waitForTimeout(250);
+  const soundCount = (await host.evaluate(() => window.__pawnSoundStarts)) + (await guest.evaluate(() => window.__pawnSoundStarts));
+  if (soundCount < 1) throw new Error('Pawn movement emitted no audio');
+  console.log('PASS: pawn-movement audio plays; initial card draw is silent');
   const after = (await request(`/api/rooms/${code}`, 'GET', undefined, sessions[0])).room;
   if (!Object.values(after.game.pawns).flat().some(p => p.zone !== 'reserve')) throw new Error('Reserve pawns never left');
   await screenshot(host, 'game-mobile');

@@ -1,6 +1,6 @@
 /* Flat board-game presentation, following the supplied gameplay reference. */
 :root {
-  --bg: #efedf4;
+  --bg: #f4f0e7;
   --bg-soft: #f8f6fb;
   --panel: #fffdf9;
   --panel-2: #e5e0ed;
@@ -170,4 +170,111 @@ button, a, input { touch-action: manipulation; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Printed-table edition: warm stock, ink, and restrained colour. */
+:root { --text: #292f35; --muted: #6f726e; --faint: #7c7d75; --line: #ded8cc; --line-strong: #b7b2a8; }
+body { color: var(--text); }
+.home { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; max-width: 1160px; gap: 20px 70px; padding: 30px 42px; min-height: 100svh; align-items: center; }
+.home__brand { grid-column: 1 / -1; grid-row: 1; display: flex; font-size: 1.6rem; padding-bottom: 22px; border-bottom: 1px solid #d8d2c6; letter-spacing: -.06em; color: #292f35; }
+.home__mark { width: 34px; height: 34px; border-radius: 9px; background: #d66546; border: 0; font-size: 1.15rem; }
+.home__brand-note { margin-left: auto; font-family: var(--body); font-size: .68rem; font-weight: 500; letter-spacing: .02em; color: #73756f; }
+.home__hero { grid-column: 1; grid-row: 2; text-align: left; padding: 26px 0; }
+.home__eyebrow { font-size: .62rem; color: #9a5b40; letter-spacing: .16em; font-weight: 700; margin-bottom: 18px; }
+.home__eyebrow::before { content: ''; display: inline-block; width: 6px; height: 6px; background: #d66546; border-radius: 50%; margin-right: 8px; }
+.home__hero h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(3.2rem,5.5vw,4.6rem); letter-spacing: -.065em; line-height: 1.04; color: #292f35; margin-bottom: 22px; }
+.home__hero h1 em { color: #bc553a; font-style: italic; letter-spacing: -.07em; }
+.home__lede { max-width: 320px; margin: 0 0 20px; font-size: .93rem; line-height: 1.7; }
+.home__stats { justify-content: flex-start; margin-bottom: 30px; }
+.home__stats span { padding: 0; color: #6f726e; font-size: .65rem; }
+.home__stats span + span { padding-left: 12px; border-left: 1px solid #c9c5ba; border-radius: 0; margin-left: 6px; }
+.home__stats svg { color: #6f726e; }
+.home__form { background: #fcfaf5; border-color: #d7d1c4; border-radius: 8px; padding: 20px; box-shadow: 0 3px 0 #e5dfd3; }
+.home__form-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.home__form-heading > span:first-child { font-family: Georgia,serif; font-size: 1.25rem; letter-spacing: -.04em; }
+.home__form-heading > span:last-child { font-family: ui-monospace,monospace; font-size: .52rem; letter-spacing: .08em; color: #8b8c82; }
+.home__form > label { color: #73756f; font-size: .58rem; letter-spacing: .12em; }
+.home__form input { border-radius: 5px; background: #f4f1e9; border-color: #dad5cb; height: 48px; }
+.home__form input::placeholder { color: #9b9b90; }
+.home__form input:focus { border-color: #8d9384; box-shadow: 0 0 0 3px #8d938415; }
+.home__form-row { gap: 10px; }
+.btn--primary { background: #303c36; border-color: #303c36; box-shadow: 0 3px 0 #19251f; border-radius: 7px; font-weight: 650; }
+.btn--primary:hover:not(:disabled) { background: #415247; box-shadow: 0 3px 0 #19251f; }
+.home__form .btn--create { min-height: 48px; flex-direction: row-reverse; justify-content: space-between; padding: 0 16px; }
+.home__form-note { text-align: left; font-size: .64rem; color: #8a8b80; margin-top: 13px; }
+.home__cards { grid-column: 2; grid-row: 2; width: 100%; height: auto; min-height: 470px; margin: 0; position: relative; }
+.home__table { position: absolute; inset: 0; background: #e7e0d2; border: 1px solid #d9d1c2; border-radius: 10px; overflow: hidden; transform: rotate(3deg); box-shadow: 1px 6px 0 #d7cfc0; }
+.home__table-edition { display: flex; justify-content: space-between; position: absolute; left: 22px; right: 22px; top: 22px; font-family: ui-monospace,monospace; font-size: .56rem; letter-spacing: .12em; color: #79776b; }
+.home__table-board { position: absolute; width: 86%; left: 7%; top: 17%; transform: rotate(-8deg); }
+.home__table-caption { position: absolute; bottom: 20px; left: 0; right: 0; text-align: center; font-family: Georgia,serif; color: #727263; font-size: .9rem; font-style: italic; }
+.home__card { top: 53%; width: 88px; }
+.home__card--one { transform: translate(-120%,-50%) rotate(-18deg); }
+.home__card--two { transform: translate(-50%,-40%) rotate(5deg); }
+.home__card--three { transform: translate(22%,-50%) rotate(22deg); }
+.home__card .card-face { color: #303c36; background: #fffaf0; border: 4px solid #fffdf8; box-shadow: 0 3px 7px #292a3026; border-radius: 6px; }
+.home__card .card-face__corner { display: block; font-size: .55em; }
+.home__card .card-face__tag { display: block; font-size: .32em; letter-spacing: .1em; margin-top: .5em; }
+.home__card .card-face--bomb { background: #f5d4c7; }
+.home__card .card-face--swap { background: #d5e0cf; }
+.home__card .card-face__icon { width: 2.3em; height: 2.3em; }
+.home__foot { grid-column: 1 / -1; grid-row: 3; border-top: 1px solid #d8d2c6; padding-top: 18px; margin: 0; color: #828479; font-size: .65rem; text-align: left; }
+.room-brand { color: #303c36; }
+.room-brand__mark { background: #d66546; border: 0; border-radius: 7px; }
+.room-header { border-bottom: 1px solid #ded8cc; padding-bottom: 14px; }
+.room-code { border-radius: 5px; background: #fbf8f0; border-color: #d8d1c3; color: #5d655b; letter-spacing: .12em; }
+.lobby-hero h1, .join-card h1 { font-family: Georgia,serif; font-weight: 400; font-size: clamp(2rem,6vw,2.7rem); color: #303c36; }
+.lobby-hero__eyebrow, .join-card__eyebrow, .section-heading__eyebrow { color: #a3684d; }
+.invite-card, .join-card { border-radius: 10px; background: #fcfaf5; border-color: #d7d1c4; box-shadow: 0 3px 0 #e5dfd3; }
+.invite-card__code { color: #73664e; background: #ece6d8; font-family: ui-monospace,monospace; }
+.invite-card__link input, .join-form input { border-radius: 6px; background: #f3f0e8; border-color: #d8d2c6; }
+.lobby-players { border-radius: 10px; background: transparent; border: 0; padding: 0; }
+.player-slot, .player-slot.is-you { border-radius: 8px; background: #fcfaf5; }
+.player-slot--empty { background: transparent; border-color: #cdc7bc; color: #a19e92; }
+.player-slot__avatar { color: #303c36; }
+.slot-pill { color: #6f756a; background: #e7e7db; border-radius: 5px; }
+.share-button { color: #6a7767; }
+.game-screen { background: color-mix(in srgb,var(--turn-soft) 72%,#f4f0e7); }
+.game-screen .room-header { border-bottom: 1px solid #50465c18; }
+.player-chip, .game-screen--many .player-chip { background: #fffaf0a8; border-radius: 7px; }
+.player-chip.is-turn { border-color: #50465c; background: #fffcf4; }
+.player-chip__name { font-weight: 650; }
+.board { box-shadow: 0 4px 0 #40374830; }
+.action-panel { background: #fffcf4; border-radius: 10px; border: 1px solid #50465c20; box-shadow: 0 3px 0 #50465c12; }
+.action-panel__eyebrow { color: #8e806b; letter-spacing: .1em; }
+.action-panel__title { font-family: Georgia,serif; font-weight: 400; font-size: 1.22rem; }
+.action-panel__clock { font-family: ui-monospace,monospace; color: #8b887b; letter-spacing: 0; font-weight: 400; }
+.winner-card { background: #fcfaf5; border-radius: 12px; }
+.winner-card h2 { font-family: Georgia,serif; font-weight: 400; }
+@media (max-width: 760px) {
+  .home { display: flex; max-width: 520px; padding: 20px 22px calc(18px + var(--safe-bottom)); min-height: auto; gap: 0; }
+  .home__brand { padding-bottom: 16px; font-size: 1.4rem; }
+  .home__brand-note { font-size: .58rem; letter-spacing: 0; }
+  .home__cards { order: 1; width: 100%; min-height: 0; height: 190px; margin: 24px 0 18px; }
+  .home__table { inset: 0 18px; transform: rotate(2deg); }
+  .home__table-board { width: 205px; left: calc(50% - 102px); top: 26px; }
+  .home__table-edition { top: 12px; left: 13px; right: 13px; font-size: .43rem; }
+  .home__table-caption { display: none; }
+  .home__card { width: 69px; top: 63%; }
+  .home__card .card-face { font-size: 11px; }
+  .home__hero { padding: 8px 0 0; }
+  .home__eyebrow { font-size: .56rem; margin-bottom: 12px; }
+  .home__hero h1 { font-size: clamp(2.65rem,12vw,3.7rem); margin-bottom: 16px; }
+  .home__lede { font-size: .87rem; margin-bottom: 16px; max-width: 310px; line-height: 1.6; }
+  .home__stats { margin-bottom: 22px; }
+  .home__form { padding: 17px; }
+  .home__form-heading { margin-bottom: 14px; }
+  .home__foot { margin-top: 22px; padding-top: 14px; }
+}
+@media (max-width: 360px) {
+  .home { padding: 16px; }
+  .home__cards { height: 150px; margin-top: 18px; }
+  .home__table-board { width: 170px; left: calc(50% - 85px); top: 23px; }
+  .home__card { width: 57px; }
+  .home__card .card-face { font-size: 9px; }
+  .home__brand-note { font-size: .5rem; }
+  .home__hero h1 { font-size: 2.65rem; }
+}
+@media (min-width: 761px) {
+  .home__table-board { width: min(82%,350px); left: 50%; top: 13%; transform: translateX(-50%) rotate(-8deg); }
+  .home__table-caption { color: #656859; }
 }

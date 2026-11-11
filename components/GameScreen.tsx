@@ -19,6 +19,7 @@ import type { ActionPayload } from "@/lib/client/api";
 import { Board } from "./Board";
 import { CardFace, DeckBack } from "./CardFace";
 import { ArrowRightIcon, CloseIcon, SparkIcon, Spinner } from "./icons";
+import { usePawnSound } from "@/lib/client/use-pawn-sound";
 
 interface GameScreenProps {
   view: RoomView;
@@ -102,6 +103,7 @@ export function GameScreen({
   onExit,
 }: GameScreenProps) {
   const game = view.game;
+  usePawnSound(game);
   const me = view.me;
   const [selectedPawn, setSelectedPawn] = useState<number | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
