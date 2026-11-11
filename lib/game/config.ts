@@ -34,7 +34,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   coral: {
     id: "coral",
     label: "Coral",
-    hex: "#ff6b6b",
+    hex: "#ff514f",
     deep: "#a92f45",
     soft: "#ffb3b3",
     glow: "rgba(255, 107, 107, 0.45)",
@@ -42,7 +42,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   yellow: {
     id: "yellow",
     label: "Yellow",
-    hex: "#ffd43b",
+    hex: "#ffca24",
     deep: "#9a7100",
     soft: "#ffe98a",
     glow: "rgba(255, 212, 59, 0.4)",
@@ -50,7 +50,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   blue: {
     id: "blue",
     label: "Blue",
-    hex: "#4dabf7",
+    hex: "#00b9ee",
     deep: "#16628f",
     soft: "#a5d8ff",
     glow: "rgba(77, 171, 247, 0.4)",
@@ -58,7 +58,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   green: {
     id: "green",
     label: "Green",
-    hex: "#51cf66",
+    hex: "#62d044",
     deep: "#237c36",
     soft: "#a9f0b6",
     glow: "rgba(81, 207, 102, 0.4)",
@@ -66,7 +66,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   violet: {
     id: "violet",
     label: "Violet",
-    hex: "#b197fc",
+    hex: "#a778ff",
     deep: "#5f3dc4",
     soft: "#d8ccff",
     glow: "rgba(177, 151, 252, 0.4)",
@@ -74,7 +74,7 @@ export const COLORS: Record<ColorId, ColorDef> = {
   orange: {
     id: "orange",
     label: "Orange",
-    hex: "#ffa94d",
+    hex: "#ff942e",
     deep: "#a94f00",
     soft: "#ffd8a8",
     glow: "rgba(255, 169, 77, 0.4)",

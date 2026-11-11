@@ -1,4 +1,4 @@
-/* Flat board-game presentation, following the supplied gameplay reference. */
+﻿/* Flat board-game presentation, following the supplied gameplay reference. */
 :root {
   --bg: #f4f0e7;
   --bg-soft: #f8f6fb;
@@ -278,3 +278,32 @@ body { color: var(--text); }
   .home__table-board { width: min(82%,350px); left: 50%; top: 13%; transform: translateX(-50%) rotate(-8deg); }
   .home__table-caption { color: #656859; }
 }
+/* Movement and card feedback. Audio remains movement-only. */
+.flat-pawn { transition: left 110ms linear, top 110ms linear; }
+.board-center-card { animation: card-turn .3s ease-out both; transform-origin: center; }
+@keyframes card-turn { from { transform: perspective(500px) rotateY(90deg) scale(.88); } to { transform: perspective(500px) rotateY(0) scale(1); } }
+.pawn-burst { position:absolute; z-index:12; pointer-events:none; transform:translate(-50%,-50%); }
+.pawn-burst--home span { position:absolute; color:#ffe05b; font-size:clamp(18px,5vw,32px); text-shadow:0 2px 0 #73582e; animation:home-star 1.1s ease-out both; --angle:calc(var(--star)*72deg); }
+@keyframes home-star { 0% { opacity:0; transform:rotate(var(--angle)) translateY(0) scale(.2); } 20% { opacity:1; } 100% { opacity:0; transform:rotate(var(--angle)) translateY(-65px) scale(1.2); } }
+.pawn-burst--capture span { display:block; background:#fffaf0; color:#bb3c38; padding:6px 10px; border:2px solid #bb3c38; border-radius:8px; font-weight:900; font-size:clamp(12px,3vw,20px); animation:capture-pop .9s ease-out both; }
+@keyframes capture-pop { 0% { opacity:0; transform:scale(.4); } 20% { opacity:1; transform:scale(1.15); } 70% { opacity:1; } 100% { opacity:0; transform:translateY(-28px) scale(.9); } }
+@media(prefers-reduced-motion:reduce) { .flat-pawn { transition:none; } .board-center-card,.pawn-burst span { animation:none; } }
+/* Special-card choreography: all visual, with no additional sounds. */
+.board.is-swapping .flat-pawn, .board.is-bombing .flat-pawn { transition: left 650ms cubic-bezier(.22,.65,.2,1), top 650ms cubic-bezier(.22,.65,.2,1); }
+.board-special { position:absolute; inset:16% 14%; display:flex; flex-direction:column; justify-content:center; align-items:center; z-index:20; pointer-events:none; animation:special-enter 1.5s ease both; }
+.board-special::before { content:''; position:absolute; inset:-20% -16%; background:#352b4780; border-radius:10%; z-index:-1; }
+.board-special strong { color:#fffaf0; font-family:'Trebuchet MS',sans-serif; font-size:clamp(24px,7vw,48px); font-weight:900; text-shadow:0 3px 0 #302936; letter-spacing:-.04em; }
+.board-special svg { width:100%; max-height:75%; overflow:visible; }
+.special-swap-pawn--0 { animation:swap-first 1.2s cubic-bezier(.45,0,.2,1) both; }
+.special-swap-pawn--1 { animation:swap-second 1.2s cubic-bezier(.45,0,.2,1) both; }
+@keyframes swap-first { 0%,15%{transform:translate(0,0)} 50%{transform:translate(60px,-35px)} 85%,100%{transform:translate(120px,0)} }
+@keyframes swap-second { 0%,15%{transform:translate(0,0)} 50%{transform:translate(-60px,35px)} 85%,100%{transform:translate(-120px,0)} }
+.special-bomb { transform-origin:120px 112px; animation:bomb-hit 1.2s ease both; }
+.special-impact { transform-origin:150px 112px; animation:bomb-impact 1.2s ease both; }
+.special-victim { transform-box:fill-box; transform-origin:center; animation:victim-away 1.2s ease both; }
+@keyframes special-enter { 0%{opacity:0;transform:scale(.88)} 12%,78%{opacity:1;transform:scale(1)} 100%{opacity:0;transform:scale(1.04)} }
+@keyframes bomb-hit { 0%{transform:translate(-55px,-20px) rotate(-25deg)} 38%{transform:translate(28px,0) rotate(12deg)} 52%{transform:translate(16px,0) rotate(-5deg)} 75%,100%{transform:translate(20px,0) rotate(0)} }
+@keyframes bomb-impact { 0%,30%{opacity:0;transform:scale(.3)} 45%{opacity:1;transform:scale(1.08)} 75%,100%{opacity:0;transform:scale(1.25)} }
+@keyframes victim-away { 0%,35%{opacity:1;scale:1;rotate:0deg;translate:0 0} 85%,100%{opacity:0;scale:.25;rotate:65deg;translate:45px -40px} }
+@media(prefers-reduced-motion:reduce) { .board-special { display:none; } .board.is-swapping .flat-pawn,.board.is-bombing .flat-pawn { transition:none; } }
+
