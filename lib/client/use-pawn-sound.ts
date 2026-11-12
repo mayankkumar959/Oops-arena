@@ -72,8 +72,7 @@ export function usePawnSound(game: PublicGame | null) {
     const index = before?.findIndex((p, i) => JSON.stringify(p) !== JSON.stringify(after?.[i])) ?? -1;
     if (index < 0) return;
     const legalMove = old.legalMoves.find(m => m.kind === "number" && m.pawnIndex === index);
-    const steps = before[index].zone === "reserve" ? 1
-      : legalMove?.kind === "number" ? legalMove.path.length + (legalMove.finishes ? 1 : 0)
+    const steps = legalMove?.kind === "number" ? legalMove.path.length + (legalMove.finishes ? 1 : 0)
       : Math.abs(move.card?.kind === "move" ? move.card.value : 1);
     for (const source of sources.current) { try { source.stop(); } catch {} }
     sources.current = [];

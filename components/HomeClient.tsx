@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createRoomRequest } from "@/lib/client/api";
+import { saveRoomSnapshot } from "@/lib/client/room-cache";
 import {
   loadPlayerName,
   savePlayerName,
@@ -11,7 +12,6 @@ import {
 import { CardFace } from "./CardFace";
 import {
   ArrowRightIcon,
-  Spinner,
   SwapIcon,
   UsersIcon,
 } from "./icons";
@@ -43,6 +43,7 @@ export function HomeClient() {
         token: session.token,
       });
       savePlayerName(cleaned);
+      saveRoomSnapshot(session.room);
       router.push(`/room/${session.code}`);
     } catch (cause) {
       setError(
@@ -122,8 +123,8 @@ export function HomeClient() {
               className="btn btn--primary btn--create"
               disabled={busy}
             >
-              {busy ? <Spinner /> : <ArrowRightIcon />}
-              {busy ? "Creating room…" : "Create a room"}
+              <ArrowRightIcon />
+              Create a room
             </button>
           </div>
           {error && <p className="inline-error">{error}</p>}

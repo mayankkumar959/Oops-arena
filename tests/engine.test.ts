@@ -128,11 +128,12 @@ describe("starting reserve", () => {
     const ready = playable(state, card);
     const move = numberMove(ready, 0);
 
-    expect(move.to).toEqual({ zone: "track", cell: 0 });
+    expect(move.to).toEqual({ zone: "track", cell: 3 });
+    expect(move.path).toEqual([0, 1, 2, 3].map(cell => ({ zone: "track", cell })));
     expect(move.finishes).toBe(false);
 
     const after = applyLegalMove(ready, move, 2000);
-    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 0 });
+    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 3 });
     expect(after.card).toBeNull();
     expect(after.discard).toContainEqual(card);
     expect(after.turnSeat).toBe(1);
@@ -146,11 +147,23 @@ describe("starting reserve", () => {
     expect(getLegalMoves(ready)).toHaveLength(0);
   });
 
-  it("blocks a release onto an own pawn at the start cell", () => {
+  it("releases the second and third pawns after the first pawn is out", () => {
+    let state = makeState();
+    for (const [pawnIndex, value] of [3, 5, 7].entries()) {
+      const ready = playable(state, moveCard(value), 0);
+      const move = numberMove(ready, pawnIndex);
+      state = applyLegalMove(ready, move);
+      expect(state.pawns.p0[pawnIndex]).toEqual({ zone: "track", cell: value });
+      expect(state.turnSeat).toBe(1);
+    }
+    expect(state.pawns.p0.every(pawn => pawn.zone === "track")).toBe(true);
+  });
+
+  it("blocks a release onto an own pawn at the final destination", () => {
     let state = makeState();
     state = withPawns(state, {
       p0: [
-        { zone: "track", cell: 0 },
+        { zone: "track", cell: 2 },
         { zone: "reserve" },
         { zone: "reserve" },
       ],
@@ -161,6 +174,35 @@ describe("starting reserve", () => {
         move.kind === "number" && move.pawnIndex !== 0,
     );
     expect(releaseMoves).toHaveLength(0);
+  });
+
+  it.each([2, 3, 4, 5, 6])("uses the full positive card from reserve for every seat on a %i-player board", count => {
+    const state = makeState(count);
+    for (const player of state.players) {
+      for (let value = 1; value <= 12; value++) {
+        const start = state.board.starts[player.seat];
+        const ready = playable(state, moveCard(value), player.seat);
+        const move = numberMove(ready, 0);
+        const walkingPath = Array.from({ length: value + 1 }, (_, offset) => ({ zone: "track", cell: (start + offset) % state.board.trackLength }));
+        expect(move.path.slice(0, value + 1)).toEqual(walkingPath);
+        expect(move.to).toEqual({ zone: "track", cell: move.slide?.end ?? (start + value) % state.board.trackLength });
+      }
+    }
+  });
+
+  it("passes an occupied start and captures only at the numbered destination", () => {
+    const state = withPawns(makeState(), {
+      p0: [{ zone: "reserve" }, { zone: "track", cell: 0 }, { zone: "reserve" }],
+      p1: [{ zone: "track", cell: 3 }, { zone: "reserve" }, { zone: "reserve" }],
+    });
+    const ready = playable(state, moveCard(3));
+    const move = numberMove(ready, 0);
+    expect(move.captures).toEqual([{ playerId: "p1", pawnIndex: 0 }]);
+    const after = applyLegalMove(ready, move);
+    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 3 });
+    expect(after.pawns.p0[1]).toEqual({ zone: "track", cell: 0 });
+    expect(after.pawns.p1[0]).toEqual({ zone: "reserve" });
+    expect(after.turnSeat).toBe(1);
   });
 });
 
@@ -256,6 +298,44 @@ describe("forward, backward and home", () => {
 });
 
 describe("capture and slides", () => {
+  it.each([false, true])("does not capture pawns passed during a normal move (reserve exit: %s)", reserve => {
+    const state = withPawns(makeState(), {
+      p0: [reserve ? { zone: "reserve" } : { zone: "track", cell: 0 }, { zone: "reserve" }, { zone: "reserve" }],
+      p1: [{ zone: "track", cell: 1 }, { zone: "track", cell: 3 }, { zone: "track", cell: 5 }],
+    });
+    const ready = playable(state, moveCard(5));
+    const move = numberMove(ready, 0);
+    expect(move.captures).toEqual([{ playerId: "p1", pawnIndex: 2 }]);
+    const after = applyLegalMove(ready, move);
+    expect(after.pawns.p1).toEqual([{ zone: "track", cell: 1 }, { zone: "track", cell: 3 }, { zone: "reserve" }]);
+  });
+
+  it("does not slide or capture the strip when only passing its bottom", () => {
+    const state = withPawns(makeState(), {
+      p0: [{ zone: "track", cell: 41 }, { zone: "reserve" }, { zone: "reserve" }],
+      p1: [{ zone: "track", cell: 44 }, { zone: "track", cell: 46 }, { zone: "reserve" }],
+    });
+    const ready = playable(state, moveCard(4));
+    const move = numberMove(ready, 0);
+    expect(move.to).toEqual({ zone: "track", cell: 45 });
+    expect(move.slide).toBeUndefined();
+    expect(move.captures).toEqual([]);
+    expect(applyLegalMove(ready, move).pawns.p1).toEqual(state.pawns.p1);
+  });
+
+  it("sweeps only the arrow strip when landing on its bottom", () => {
+    const state = withPawns(makeState(), {
+      p0: [{ zone: "track", cell: 41 }, { zone: "reserve" }, { zone: "reserve" }],
+      p1: [{ zone: "track", cell: 42 }, { zone: "track", cell: 46 }, { zone: "track", cell: 47 }],
+    });
+    const ready = playable(state, moveCard(3));
+    const move = numberMove(ready, 0);
+    expect(move.slide?.start).toBe(44);
+    expect(move.to).toEqual({ zone: "track", cell: 47 });
+    expect(move.captures).toEqual([{ playerId: "p1", pawnIndex: 1 }, { playerId: "p1", pawnIndex: 2 }]);
+    expect(applyLegalMove(ready, move).pawns.p1[0]).toEqual({ zone: "track", cell: 42 });
+  });
+
   it("captures on a normal landing without granting a bonus turn", () => {
     const state = makeState();
     const ready = playable(

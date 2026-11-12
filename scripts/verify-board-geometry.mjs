@@ -3,7 +3,7 @@ const base=process.argv[2]||'http://localhost:3013';
 async function api(path,body,s){const r=await fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...(s?{'x-player-id':s.playerId,'x-player-token':s.token}:{})},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();}
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 try {
- for(const count of [4,5,6]) {
+ for(const count of [2,3,4,5,6]) {
   const host=await api('/api/rooms',{name:'Geometry'});
   for(let i=1;i<count;i++)await api(`/api/rooms/${host.code}/join`,{name:`Friend ${i}`});
   await api(`/api/rooms/${host.code}/start`,{},host);
@@ -24,8 +24,20 @@ try {
     return {cells:cells.length,relativeAreaError:Math.abs(expected-actual)/expected};
   });
   if(result.relativeAreaError>1e-6)throw Error(`Corner tiling area mismatch: ${JSON.stringify(result)}`);
+  const overlaps = await page.evaluate(() => {
+    const card = document.querySelector('.board__center').getBoundingClientRect();
+    return [...document.querySelectorAll('.board__svg circle[r="60"]')].filter(circle => {
+      const matrix = circle.getScreenCTM();
+      const center = new DOMPoint(0, 0).matrixTransform(matrix);
+      const radius = 60 * Math.hypot(matrix.a, matrix.b);
+      const x = Math.max(card.left, Math.min(center.x, card.right));
+      const y = Math.max(card.top, Math.min(center.y, card.bottom));
+      return Math.hypot(x - center.x, y - center.y) < radius + 2;
+    }).length;
+  });
+  if(overlaps)throw Error(`${count}-player centre card overlaps ${overlaps} home circles`);
   await page.screenshot({path:`screenshots/corrected-board-${count}.png`});
-  console.log(`PASS ${count} players: ${JSON.stringify(result)}`);
+  console.log(`PASS ${count} players: ${JSON.stringify(result)}, no card/home overlap`);
   await context.close();
  }
 } finally {await browser.close();}

@@ -119,6 +119,9 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
       timers.push(setTimeout(()=>setSpecial(null),1500));
     }
     const frames: Record<string,PawnLocation>={};
+    const numberEvent = game.events.findLast(e => e.id > latest && e.type === 'move');
+    const movingIndex = numberEvent?.playerId ? old.pawns[numberEvent.playerId]?.findIndex((loc, i) => JSON.stringify(loc) !== JSON.stringify(game.pawns[numberEvent.playerId!]?.[i])) : -1;
+    const numberedMove = old.legalMoves.find(move => move.kind === 'number' && move.pawnIndex === movingIndex);
     for(const player of players) for(let i=0;i<3;i++) {
       const from=old.pawns[player.id]?.[i], to=game.pawns[player.id]?.[i];
       if(!from || !to || JSON.stringify(from)===JSON.stringify(to)) continue;
@@ -126,7 +129,12 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
       const legal=old.legalMoves.find(m=>m.kind==='number' && m.pawnIndex===i && old.turnPlayerId===player.id);
       const path: PawnLocation[]=legal?.kind==='number' ? [...legal.path,to] : [to];
       frames[key]=from;
-      const launch=action ? (to.zone==='reserve'?650:350) : 70;
+      // Keep captured pawns on their squares until the moving pawn reaches them.
+      const captured = to.zone === 'reserve' && from.zone === 'track';
+      const collisionStep = captured && numberedMove?.kind === 'number'
+        ? numberedMove.path.findIndex(loc => loc.zone === 'track' && loc.cell === from.cell) : -1;
+      const captureDelay = 70 + Math.max(0, collisionStep) * 110;
+      const launch=action ? (to.zone==='reserve'?650:350) : captured ? captureDelay : 70;
       const interval=action ? 650 : 110;
       path.forEach((location,step)=>timers.push(setTimeout(()=>setAnimated(current=>({...current,[key]:location})),launch+step*interval)));
       const duration=launch+path.length*interval;
@@ -134,7 +142,7 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
       if(to.zone==='home' || (to.zone==='reserve' && from.zone!=='reserve')) {
         const p=geo.location(to.zone==='home'?to:from,player,i);
         const burst={key,x:p.x,y:p.y,home:to.zone==='home'};
-        timers.push(setTimeout(()=>setEffects(current=>[...current,burst]),to.zone==='home'?duration:action?500:0));
+        timers.push(setTimeout(()=>setEffects(current=>[...current,burst]),to.zone==='home'?duration:action?650:captureDelay));
       }
     }
     setAnimated(frames);

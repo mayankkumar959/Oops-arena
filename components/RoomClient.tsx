@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ApiError,
@@ -23,11 +23,11 @@ import {
   saveSession,
 } from "@/lib/client/session";
 import type { RoomPeek, RoomView } from "@/lib/game/view";
+import { clearRoomSnapshot, loadRoomSnapshot, saveRoomSnapshot } from "@/lib/client/room-cache";
 import { GameScreen } from "./GameScreen";
 import { Lobby } from "./Lobby";
 import {
   CloseIcon,
-  Spinner,
   SparkIcon,
   UsersIcon,
 } from "./icons";
@@ -48,11 +48,18 @@ export function RoomClient({ code }: RoomClientProps) {
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const actionPending = useRef(false);
 
   useEffect(() => {
-    setSession(loadSession(code));
+    const saved = loadSession(code);
+    setSession(saved);
+    setView(saved ? loadRoomSnapshot(code, saved.playerId) : null);
     setName(loadPlayerName());
   }, [code]);
+
+  useEffect(() => {
+    if (view) saveRoomSnapshot(view);
+  }, [view]);
 
   useEffect(() => {
     if (session !== null) return;
@@ -81,9 +88,13 @@ export function RoomClient({ code }: RoomClientProps) {
     if (!session) return;
     let cancelled = false;
     let timer: number | undefined;
+    let inFlight = false;
     setLoading(true);
 
     const tick = async () => {
+      if (cancelled || inFlight) return;
+      if (timer) window.clearTimeout(timer);
+      inFlight = true;
       try {
         const room = await fetchRoomRequest(code, session);
         if (cancelled) return;
@@ -108,6 +119,7 @@ export function RoomClient({ code }: RoomClientProps) {
         if (cancelled) return;
         if (cause instanceof ApiError && cause.status === 401) {
           clearSession(code);
+          clearRoomSnapshot(code);
           setSession(null);
           setView(null);
           setPeek(null);
@@ -117,6 +129,7 @@ export function RoomClient({ code }: RoomClientProps) {
         }
         if (cause instanceof ApiError && cause.status === 404) {
           clearSession(code);
+          clearRoomSnapshot(code);
           setSession(null);
           setView(null);
           setPeek(null);
@@ -127,19 +140,26 @@ export function RoomClient({ code }: RoomClientProps) {
         setStale(true);
         setFatalError(cause instanceof Error ? cause.message : "Couldn't reconnect to this room. Please try again.");
         setLoading(false);
+      } finally {
+        inFlight = false;
       }
       if (!cancelled) {
         timer = window.setTimeout(
           tick,
-          document.visibilityState === "hidden" ? 4000 : 1000,
+          document.visibilityState === "hidden" ? 4000 : 500,
         );
       }
     };
 
     void tick();
+    const resume = () => { if (document.visibilityState !== "hidden") void tick(); };
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       cancelled = true;
       if (timer) window.clearTimeout(timer);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [code, session]);
 
@@ -160,8 +180,10 @@ export function RoomClient({ code }: RoomClientProps) {
         token: joined.token,
       });
       savePlayerName(cleaned);
+      setView(joined.room);
+      saveRoomSnapshot(joined.room);
       setSession({ playerId: joined.playerId, token: joined.token });
-      setLoading(true);
+      setLoading(false);
     } catch (cause) {
       setNotice(
         cause instanceof Error ? cause.message : "Could not join this room.",
@@ -173,6 +195,7 @@ export function RoomClient({ code }: RoomClientProps) {
 
   const handleSessionLost = useCallback(() => {
     clearSession(code);
+    clearRoomSnapshot(code);
     setSession(null);
     setView(null);
     setPeek(null);
@@ -183,7 +206,8 @@ export function RoomClient({ code }: RoomClientProps) {
 
   const runRoomAction = useCallback(
     async (action: () => Promise<RoomView>) => {
-      if (!session) return;
+      if (!session || actionPending.current) return;
+      actionPending.current = true;
       setBusy(true);
       setActionError(null);
       try {
@@ -211,6 +235,7 @@ export function RoomClient({ code }: RoomClientProps) {
           }
         }
       } finally {
+        actionPending.current = false;
         setBusy(false);
       }
     },
@@ -267,13 +292,14 @@ export function RoomClient({ code }: RoomClientProps) {
       }
     }
     clearSession(code);
+    clearRoomSnapshot(code);
     router.push("/");
   }, [code, router, session, view?.status]);
 
   const exit = () => router.push("/");
 
   if (session === undefined) {
-    return <Splash code={code} />;
+    return <RoomFrame code={code} />;
   }
 
   if (session === null) {
@@ -306,26 +332,21 @@ export function RoomClient({ code }: RoomClientProps) {
               Join room <span>{code}</span>
             </h1>
 
-            {loading && !peek && !fatalError ? (
-              <div className="join-card__loading">
-                <Spinner />
-                <span>Checking the room…</span>
-              </div>
-            ) : fatalError ? (
+            {fatalError ? (
               <>
                 <p className="join-card__copy">{fatalError}</p>
                 <button type="button" className="btn btn--primary" onClick={exit}>
                   Back to home
                 </button>
               </>
-            ) : peek ? (
+            ) : (
               <>
                 <p className="join-card__copy">
-                  {peek.hostName ? `${peek.hostName}'s room · ` : ""}
-                  <UsersIcon /> {peek.playerCount} / {peek.capacity} players
+                  {peek?.hostName ? `${peek.hostName}'s room · ` : ""}
+                  <UsersIcon /> {peek ? `${peek.playerCount} / ${peek.capacity} players` : "Play with your friends"}
                 </p>
 
-                {peek.status !== "lobby" ? (
+                {peek && peek.status !== "lobby" ? (
                   <>
                     <div className="join-card__closed">
                       <strong>
@@ -345,7 +366,7 @@ export function RoomClient({ code }: RoomClientProps) {
                       Back to home
                     </button>
                   </>
-                ) : peek.playerCount >= peek.capacity ? (
+                ) : peek && peek.playerCount >= peek.capacity ? (
                   <>
                     <div className="join-card__closed">
                       <strong>This room is full.</strong>
@@ -380,14 +401,14 @@ export function RoomClient({ code }: RoomClientProps) {
                       className="btn btn--primary btn--wide"
                       disabled={busy}
                     >
-                      {busy ? <Spinner /> : <SparkIcon />}
+                      <SparkIcon />
                       Join room
                     </button>
                   </form>
                 )}
                 {notice && <p className="inline-error">{notice}</p>}
               </>
-            ) : null}
+            )}
           </div>
 
           <div className="join-tips">
@@ -440,7 +461,7 @@ export function RoomClient({ code }: RoomClientProps) {
   }
 
   if (!view) {
-    return <Splash code={code} note={stale ? "Reconnecting…" : undefined} />;
+    return <RoomFrame code={code} />;
   }
 
   return (
@@ -470,16 +491,14 @@ export function RoomClient({ code }: RoomClientProps) {
   );
 }
 
-function Splash({ code, note }: { code: string; note?: string }) {
+function RoomFrame({ code }: { code: string }) {
   return (
     <main className="splash">
       <div className="splash__logo">O</div>
       <div className="splash__brand">Oops!</div>
-      <Spinner label="Opening room" />
       <p>
-        Opening room <strong>{code}</strong>
+        Room <strong>{code}</strong>
       </p>
-      {note && <span className="splash__note">{note}</span>}
     </main>
   );
 }

@@ -45,6 +45,7 @@ export interface SessionInfo {
   code: string;
   playerId: string;
   token: string;
+  room: RoomView;
 }
 
 export async function createRoom(rawName: string): Promise<SessionInfo> {
@@ -84,7 +85,7 @@ export async function createRoom(rawName: string): Promise<SessionInfo> {
 
     try {
       await store.createRoom(room);
-      return { code: room.code, playerId, token };
+      return { code: room.code, playerId, token, room: toRoomView(room, playerId) };
     } catch (error) {
       if (error instanceof StoreError && error.code === "code_taken") {
         continue;
@@ -127,7 +128,7 @@ export async function joinRoom(
       if (!player) {
         throw new HttpError(500, "Could not join the room.", "join_failed");
       }
-      return { code, playerId, token };
+      return { code, playerId, token, room: toRoomView(updated, playerId) };
     } catch (error) {
       if (error instanceof StoreError && error.code === "conflict") {
         continue;
@@ -160,8 +161,11 @@ export async function getRoomState(
     const room = await getRoomOrThrow(code);
     const player = authenticate(room, playerId, token);
     const now = Date.now();
+    // Most polls only need the room read; don't issue a database write each time.
+    if (now - player.lastSeenAt >= PRESENCE_TOUCH_MS) {
+      await store.touchPlayer(code, player.id, PRESENCE_TOUCH_MS);
+    }
     player.lastSeenAt = now;
-    await store.touchPlayer(code, player.id, PRESENCE_TOUCH_MS);
 
     if (room.status === "lobby" && room.players.length > 1) {
       const host = room.players.find((entry) => entry.isHost);

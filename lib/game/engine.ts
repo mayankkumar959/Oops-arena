@@ -206,12 +206,17 @@ function resolveNumberMove(
   if (from.zone === "reserve") {
     if (steps <= 0) return null;
     const start = state.board.starts[player.seat];
+    // Exiting reserve does not consume the card: move its full value from start.
+    const path: PawnLocation[] = Array.from({ length: steps + 1 }, (_, offset) => ({
+      zone: "track",
+      cell: mod(start + offset, state.board.trackLength),
+    }));
     return landOnTrack(
       state,
       player,
       pawnIndex,
-      start,
-      [{ zone: "track", cell: start }],
+      mod(start + steps, state.board.trackLength),
+      path,
       true,
     );
   }

@@ -71,11 +71,17 @@ try {
     console.log('Turn', view.game.turnNumber, view.game.phase, index);
     if (view.game.phase === 'awaitingDraw') {
       const soundBefore = await p.evaluate(() => window.__pawnSoundStarts);
-      await Promise.all([p.waitForResponse(r=>r.url().endsWith('/reveal') && r.request().method()==='POST'),p.getByRole('button', { name: 'Draw card', exact: true }).first().click({timeout:12000})]);
+      await Promise.all([p.waitForResponse(r=>r.url().endsWith('/reveal') && r.request().method()==='POST'),p.locator('.board-deck-btn').click({timeout:12000})]);
       if(moved===0 && await p.evaluate(() => window.__pawnSoundStarts)!==soundBefore)throw new Error('Card draw emitted a sound');
     }
     const next = (await request(`/api/rooms/${code}`, 'GET', undefined, sessions[0])).room;
-    if (next.game.phase !== 'awaitingMove' || next.game.card.kind !== 'move') continue;
+    if (next.game.phase !== 'awaitingMove') continue;
+    if (next.game.card.kind !== 'move') {
+      // Keep the random deck moving; dedicated effect checks cover these cards.
+      const special = next.game.legalMoves[0];
+      if (special?.target) await request(`/api/rooms/${code}/action`, 'POST', { type: special.kind, pawnIndex: special.pawnIndex, targetPlayerId: special.target.playerId, targetPawnIndex: special.target.pawnIndex }, sessions[index]);
+      continue;
+    }
     const pawn = p.locator('.flat-pawn.is-eligible').first();
     await pawn.waitFor();
     await pawn.tap();
@@ -109,7 +115,7 @@ try {
   await assertLayout(six, '6-player game');
   // A middle seat leaving must not crash colour/geometry lookup.
   await request(`/api/rooms/${h.code}/leave`, 'POST', undefined, all[2]);
-  await six.waitForTimeout(1400);
+  await six.waitForFunction(() => document.querySelectorAll('.flat-pawn').length === 15, { }, { timeout: 12000 });
   await six.getByRole('group', { name: 'Oops game board' }).waitFor();
   if (await six.locator('.flat-pawn').count() !== 15) throw new Error('Leave did not update board');
   await six.setViewportSize({width:844,height:390});

@@ -21,6 +21,21 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - Local game-flow testing uses the development memory store via a process-only DATABASE_URL override. Actual `.env.local` is unchanged. Live Neon calls from this execution environment fail with outbound network permission errors (EACCES/fetch failed); Vercel-to-Neon end-to-end verification remains pending deployment.
 - Verification after rebuild: 33 engine/service tests and 13 SQL assertions passed; browser tests passed for 2-6 player boards, actual pawn interaction, two-browser reconnect and middle-seat leave. Full API match finished with a valid three-pawn winner after 124 actions, then rematch/host transfer/leave checks passed.
 
+## Confirmed reserve movement update
+
+- Any positive card releases a reserve pawn onto its start and then moves it forward by the full card value: +1 goes one square beyond start, +7 goes seven squares beyond start.
+- The start is included in the animation path. Only the final landing captures or triggers a slide; passing a pawn at start does not capture it or block release.
+- A friendly pawn on the final destination blocks that move. -4 cannot release a reserve pawn. Finished home pawns stay protected and cannot leave home.
+- Normal forward/backward movement never captures pawns merely passed on the way. Only the exact landing square captures. An arrow sweep triggers only when the numbered move ends on the arrow bottom; it captures opponents on that strip through the top. Passing over the bottom or landing in the middle does not trigger a slide. Capture visuals wait until the moving pawn actually reaches the occupied square.
+
+## Loading and responsiveness update
+
+- Create/join responses include the authenticated public lobby, avoiding a second blocking fetch before displaying it.
+- The current tab caches public room snapshots for up to five minutes. Reload restores the board immediately after hydration, then refreshes it from the server. Expired/removed sessions clear the snapshot.
+- Background updates keep the current board visible; buttons keep their labels and icons instead of swapping to spinners. Pending actions still prevent duplicate submissions, and real connection failures remain visible.
+- Visible tabs poll every 500ms after each response, hidden tabs every 4s; requests never overlap within a polling loop. Returning to the tab or reconnecting refreshes immediately.
+- Presence writes run only when the heartbeat is due, rather than on every poll. Server confirmation and network latency still apply to actions; the UI does not promise zero network delay.
+
 ## 1. Ab kya ban chuka hai (Status)
 
 - 2-6 players ka online multiplayer, invite-link rooms, lobby with open slots, host "Start match".

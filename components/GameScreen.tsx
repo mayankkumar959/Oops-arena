@@ -18,7 +18,7 @@ import type { RoomView } from "@/lib/game/view";
 import type { ActionPayload } from "@/lib/client/api";
 import { Board } from "./Board";
 import { CardFace, DeckBack } from "./CardFace";
-import { ArrowRightIcon, CloseIcon, SparkIcon, Spinner } from "./icons";
+import { ArrowRightIcon, CloseIcon, SparkIcon } from "./icons";
 import { usePawnSound } from "@/lib/client/use-pawn-sound";
 
 interface GameScreenProps {
@@ -320,7 +320,7 @@ export function GameScreen({
       disabled={busy}
       aria-label="Draw a card"
     >
-      <DeckBack count={game.deckCount} size="sm" label={busy ? "…" : "DRAW"} />
+      <DeckBack count={game.deckCount} size="sm" label="DRAW" />
     </button>
   ) : (
     <DeckBack count={game.deckCount} size="sm" />
@@ -454,7 +454,7 @@ export function GameScreen({
               onClick={onReveal}
               disabled={busy}
             >
-              {busy ? <Spinner /> : <SparkIcon />}
+              <SparkIcon />
               Draw card
             </button>
           )}
@@ -462,7 +462,7 @@ export function GameScreen({
             <>
             {destination && (
               <button type="button" className="btn btn--primary" disabled={busy} onClick={handleDestinationTap}>
-                {busy ? <Spinner /> : null} Move pawn
+                Move pawn
               </button>
             )}
             <button
@@ -557,7 +557,7 @@ export function GameScreen({
                 onClick={onRematch}
                 disabled={busy || view.players.length < 2}
               >
-                {busy ? <Spinner /> : <SparkIcon />}
+                <SparkIcon />
                 Rematch
               </button>
               <button

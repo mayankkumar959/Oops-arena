@@ -29,5 +29,32 @@ try{
   if(await page.locator('.flat-pawn').count()!==6)throw Error('Pawn disappeared after effect');
   console.log(`PASS ${kind}: effect appears, completes, six pawn buttons remain`);
  }
+ // A captured pawn stays on the destination until the mover reaches it.
+ view=structuredClone(view);view.version++;view.game.startedAt=Date.now();
+ view.game.phase='awaitingMove';view.game.turnPlayerId=actor;view.game.turnSeat=0;
+ view.game.card={id:'capture-test',kind:'move',value:5};
+ view.game.pawns[actor][0]={zone:'track',cell:0};
+ view.game.pawns[rival][0]={zone:'track',cell:3};
+ view.game.pawns[rival][1]={zone:'track',cell:5};
+ view.game.legalMoves=[{kind:'number',pawnIndex:0,to:{zone:'track',cell:5},path:[1,2,3,4,5].map(cell=>({zone:'track',cell})),captures:[{playerId:rival,pawnIndex:1}],finishes:false}];
+ await page.reload();
+ const victim=page.getByRole('button',{name:`Rival, pawn 2 in track`,exact:true});
+ await victim.waitFor();
+ await page.waitForTimeout(750);
+ const before=await victim.boundingBox();
+ view=structuredClone(view);view.version++;
+ view.game.pawns[actor][0]={zone:'track',cell:5};
+ view.game.pawns[rival][1]={zone:'reserve'};
+ view.game.events.push({id:(view.game.events.at(-1)?.id??0)+1,type:'move',at:Date.now(),text:'Move',playerId:actor,card:view.game.card});
+ const captured=page.getByRole('button',{name:'Rival, pawn 2 in reserve',exact:true});
+ await captured.waitFor();
+ await page.waitForTimeout(150);
+ const during=await captured.boundingBox();
+ if(Math.abs(during.x-before.x)>2||Math.abs(during.y-before.y)>2)throw Error(`Victim moved before collision: ${JSON.stringify({before,during})}`);
+ await page.waitForTimeout(900);
+ const after=await captured.boundingBox();
+ if(Math.hypot(after.x-before.x,after.y-before.y)<10)throw Error('Victim did not return to reserve');
+ await page.getByRole('button',{name:'Rival, pawn 1 in track',exact:true}).waitFor();
+ console.log('PASS capture: passed pawn remains; victim waits for collision before returning to reserve');
  if(errors.length)throw Error(errors.join('\n'));
 }finally{await browser.close();}

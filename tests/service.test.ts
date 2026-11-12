@@ -20,6 +20,17 @@ async function makeRoomWithPlayers(count: number) {
 }
 
 describe("room lifecycle", () => {
+  it("returns the authenticated lobby with create and join without another fetch", async () => {
+    const host = await createRoom("Fast host");
+    expect(host.room.code).toBe(host.code);
+    expect(host.room.me.id).toBe(host.playerId);
+    expect(host.room.players).toHaveLength(1);
+    const guest = await joinRoom(host.code, "Fast guest");
+    expect(guest.room.me.id).toBe(guest.playerId);
+    expect(guest.room.players).toHaveLength(2);
+    expect(JSON.stringify(guest.room)).not.toContain("tokenHash");
+    expect(JSON.stringify(guest.room)).not.toContain(host.token);
+  });
   it("transfers the host when the lobby host leaves and compacts seats", async () => {
     const { host, guests } = await makeRoomWithPlayers(3);
     const [firstGuest, secondGuest] = guests;

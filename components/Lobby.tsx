@@ -9,7 +9,6 @@ import {
   CopyIcon,
   ShareIcon,
   SparkIcon,
-  Spinner,
   UsersIcon,
 } from "./icons";
 
@@ -207,7 +206,7 @@ export function Lobby({
                 onClick={onStart}
                 disabled={!enoughPlayers || busy}
               >
-                {busy ? <Spinner /> : <SparkIcon />}
+                <SparkIcon />
                 {enoughPlayers ? "Start match" : "Need at least 2 players"}
               </button>
               <p className="lobby-foot__hint">
@@ -218,7 +217,7 @@ export function Lobby({
             </>
           ) : (
             <div className="waiting-card">
-              <Spinner />
+              <UsersIcon />
               <div>
                 <strong>Waiting for the host</strong>
                 <span>The match starts as soon as they tap start.</span>

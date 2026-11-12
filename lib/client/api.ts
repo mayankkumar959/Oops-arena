@@ -5,6 +5,11 @@ export interface Session {
   token: string;
 }
 
+export interface RoomSession extends Session {
+  code: string;
+  room: RoomView;
+}
+
 export interface ActionPayload {
   type: "move" | "bomb" | "swap";
   pawnIndex: number;
@@ -72,11 +77,7 @@ async function request<T>(
   return payload as T;
 }
 
-export async function createRoomRequest(name: string): Promise<{
-  code: string;
-  playerId: string;
-  token: string;
-}> {
+export async function createRoomRequest(name: string): Promise<RoomSession> {
   return request("/api/rooms", {
     method: "POST",
     body: JSON.stringify({ name }),
@@ -86,7 +87,7 @@ export async function createRoomRequest(name: string): Promise<{
 export async function joinRoomRequest(
   code: string,
   name: string,
-): Promise<{ code: string; playerId: string; token: string }> {
+): Promise<RoomSession> {
   return request(`/api/rooms/${encodeURIComponent(code)}/join`, {
     method: "POST",
     body: JSON.stringify({ name }),
