@@ -19,24 +19,57 @@ interface BoardProps {
   onDestinationTap: () => void;
 }
 
-// Four-sided reference board for 2-4 seats; a connected hexagon for 5-6.
+// Four-sided reference board for 2-4 seats; a pentagon for 5, a hexagon for 6.
 // Geometry only: engine cell indices and saved matches stay unchanged.
 function geometry(game: PublicGame) {
-  const sides = game.board.starts.length > 4 ? 6 : 4;
+  const sides = game.board.starts.length > 4 && game.board.starts.length <= 5 ? 5 : game.board.starts.length > 5 ? 6 : 4;
   const vertices: Point[] = sides === 4
     ? [{ x: 960, y: 960 }, { x: 40, y: 960 }, { x: 40, y: 40 }, { x: 960, y: 40 }]
-    : Array.from({ length: 6 }, (_, i) => {
-      const a = (30 + i * 60) * Math.PI / 180;
+    : Array.from({ length: sides }, (_, i) => {
+      const start = sides === 5 ? -90 : 30;
+      const step = sides === 5 ? 72 : 60;
+      const a = (start + i * step) * Math.PI / 180;
       return { x: 500 + Math.cos(a) * 465, y: 500 + Math.sin(a) * 465 };
     });
   const length = game.board.trackLength;
-  const cellSize = sides === 4 ? 920 / (length / 4) : 465 / (length / 6);
+  const edge = Math.hypot(vertices[1].x-vertices[0].x,vertices[1].y-vertices[0].y);
+  const cellSize = edge / (length / sides);
+  const trackOffset = 5;
+  const inset = 0;
   const position = (cell: number) => {
-    const t = (((cell + 3) % length + length) % length) * sides / length;
+    const t = (((cell + trackOffset) % length + length) % length) * sides / length;
     const side = Math.floor(t), f = t - side;
     const a = vertices[side], b = vertices[(side + 1) % sides];
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-    return { x: a.x + dx * f, y: a.y + dy * f, tx: dx / d, ty: dy / d, nx: -dy / d, ny: dx / d };
+    const ux = dx / d, uy = dy / d;
+    const along = inset + (d - 2 * inset) * f;
+    return { x: a.x + ux * along, y: a.y + uy * along, tx: ux, ty: uy, nx: -uy, ny: ux };
+  };
+  // Shared miter boundaries tile the corners instead of overlapping rotated squares.
+  const edgePoint = (t: number, distance: number): Point => {
+    const wrapped=((t%sides)+sides)%sides;
+    const side=Math.floor(wrapped), f=wrapped-side;
+    const offsetVertex=(index:number)=>{
+      const v=vertices[index%sides], r=Math.hypot(v.x-500,v.y-500);
+      const extension=distance/Math.cos(Math.PI/sides);
+      return {x:v.x+(v.x-500)/r*extension,y:v.y+(v.y-500)/r*extension};
+    };
+    if(f<1e-9)return offsetVertex(side);
+    const a=vertices[side],b=vertices[(side+1)%sides];
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+    let nx=-dy/d,ny=dx/d;
+    if(nx*(500-a.x)+ny*(500-a.y)>0){nx=-nx;ny=-ny;}
+    return {x:a.x+dx*f+nx*distance,y:a.y+dy*f+ny*distance};
+  };
+  const cellPolygon=(cell:number)=>{
+    const t=(((cell+trackOffset)%length)+length)%length*sides/length;
+    const half=sides/length/2, lo=t-half,hi=t+half;
+    const cuts=[lo];
+    for(let corner=Math.floor(lo)+1;corner<hi;corner++)cuts.push(corner);
+    cuts.push(hi);
+    const points=[...cuts.map(s=>edgePoint(s,cellSize/2)),...cuts.toReversed().map(s=>edgePoint(s,-cellSize/2))];
+    const p=position(cell);
+    return points.map(q=>`${(q.x-p.x)*p.tx+(q.y-p.y)*p.ty},${-(q.x-p.x)*p.ty+(q.y-p.y)*p.tx}`).join(' ');
   };
   // Choose the inward normal independently of polygon winding.
   const gate = (seat: number) => {
@@ -44,7 +77,7 @@ function geometry(game: PublicGame) {
     const sign = p.nx * (500 - p.x) + p.ny * (500 - p.y) > 0 ? 1 : -1;
     return { ...p, nx: p.nx * sign, ny: p.ny * sign };
   };
-  const laneSpacing = sides === 4 ? 50 : 38;
+  const laneSpacing = sides === 4 ? 50 : 30;
   const location = (loc: PawnLocation, player: PublicPlayer, index = 0): Point => {
     if (loc.zone === "track") return position(loc.cell);
     const g = gate(player.seat);
@@ -57,7 +90,7 @@ function geometry(game: PublicGame) {
     const offset = loc.zone === "home" ? (index - 1) * 19 : 0;
     return { x: g.x + g.nx * depth + g.tx * offset, y: g.y + g.ny * depth + g.ty * offset };
   };
-  return { sides, vertices, position, gate, location, cellSize, laneSpacing };
+  return { sides, vertices, position, gate, location, cellSize, laneSpacing, cellPolygon };
 }
 
 export const Board = memo(function Board({ game, players, selectedPawn, selectableOwn, targetKeys, destination, busy, center, onPawnTap, onDestinationTap }: BoardProps) {
@@ -118,21 +151,49 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
     for (let i = 0; i < game.board.slideLength; i++) cellColors.set((slideStartCell(game.board, seat) + i) % game.board.trackLength, COLORS[player.color].hex);
   }
   const point = destination ? geo.location(destination.to, turn) : null;
+  // Chevron colours follow each side's lane owner, like the reference board.
+  const sideOf = (cell: number) =>
+    Math.floor(((((cell + 3) % game.board.trackLength) + game.board.trackLength) % game.board.trackLength) * geo.sides / game.board.trackLength) % geo.sides;
+  const sideColor = Array.from({ length: geo.sides }, () => "#c4b8a8");
+  for (const player of players) {
+    sideColor[sideOf(game.board.starts[player.seat])] = COLORS[player.color].hex;
+  }
   return (
     <div className={`board board--${geo.sides}${special?(special.kind==='swap'?' is-swapping':' is-bombing'):''}`} style={{ "--active-color": active.hex } as CSSProperties} role="group" aria-label="Oops game board">
       <svg className="board__svg" viewBox="0 0 1000 1000" aria-hidden="true">
-        <rect width="1000" height="1000" fill="#493c57" />
-        <polygon points={geo.vertices.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#dcd7d0" strokeWidth={geo.cellSize} strokeLinejoin="miter" />
+        <defs>
+          <radialGradient id="boardGlow" cx="50%" cy="44%" r="78%">
+            <stop offset="0%" stopColor="#564366" />
+            <stop offset="100%" stopColor="#453151" />
+          </radialGradient>
+        </defs>
+        <rect width="1000" height="1000" fill="#51465c" />
+        <g fill="#392b46" opacity=".10" transform="translate(500 500) scale(.35) translate(-500 -500)">
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = i * Math.PI / 4 + Math.PI / 24;
+            const b = a + Math.PI / 12;
+            const r = 900;
+            const pt = (ang: number) => `${500 + Math.cos(ang) * r},${500 + Math.sin(ang) * r}`;
+            return <polygon key={i} points={`500,500 ${pt(a)} ${pt(b)}`} />;
+          })}
+        </g>
+        <polygon points={geo.vertices.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#fffdf5" strokeWidth={geo.cellSize} strokeLinejoin="miter" />
         {Array.from({ length: game.board.trackLength }, (_, cell) => {
           const p = geo.position(cell), color = cellColors.get(cell);
           const startPlayer = players.find(player => game.board.starts[player.seat] === cell);
+          const entryPlayer = players.find(player => game.board.starts[player.seat] !== undefined && entryCell(game.board, player.seat) === cell);
           const slideStart = players.find(player => slideStartCell(game.board, player.seat) === cell);
+          const outward = p.nx * (500 - p.x) + p.ny * (500 - p.y) > 0 ? -1 : 1;
+          const chevron = sideColor[sideOf(cell)];
           return <g key={cell} transform={`translate(${p.x} ${p.y}) rotate(${Math.atan2(p.ty, p.tx) * 180 / Math.PI})`}>
-            <rect x={-geo.cellSize / 2} y={-geo.cellSize / 2} width={geo.cellSize} height={geo.cellSize} fill="#fffdf5" stroke="#c1b9b0" strokeWidth="3" />
-            {color && <rect x={-geo.cellSize / 2} y={-geo.cellSize * .22} width={geo.cellSize} height={geo.cellSize * .44} fill={color} opacity=".85" />}
-            {startPlayer && <circle r={geo.cellSize * .35} fill={COLORS[startPlayer.color].hex} />}
+            <polygon data-track-cell={cell} points={geo.cellPolygon(cell)} fill="#fffdf5" stroke="#c9b7ac" strokeWidth="3" />
+            {color && <rect x={-geo.cellSize / 2} y={-geo.cellSize * .18} width={geo.cellSize} height={geo.cellSize * .36} fill={color} opacity=".45" />}
+            {startPlayer && <circle r={geo.cellSize * .36} fill={COLORS[startPlayer.color].hex} stroke="#faf2e2" strokeWidth="6" />}
+            {/* Direction arrow: chevron pointing forward along the track. */}
             {slideStart && <>
-              <rect x={-geo.cellSize*.46} y={-geo.cellSize*.46} width={geo.cellSize*.92} height={geo.cellSize*.92} fill="#fffdf5" />
+              <rect x={-geo.cellSize*.46} y={-geo.cellSize*.46} width={geo.cellSize*.92} height={geo.cellSize*.92} rx="4" fill="#faf2e2" />
+              {/* White halo behind the chevron so it pops on the tint band, like the reference art. */}
+              <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${geo.cellSize*.62})`} fill="#faf2e2" />
               <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${geo.cellSize*.47})`} fill={COLORS[slideStart.color].hex} />
             </>}
           </g>;
@@ -144,16 +205,25 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
           const reservePoint = (t: number, n: number) => `${g.x + g.tx*t + g.nx*n} ${g.y + g.ty*t + g.ny*n}`;
           return <g key={player.id}>
             <g transform={`translate(${home.x} ${home.y}) rotate(${angle})`}>
-              <circle r="58" fill={color.hex} />
-              {[0,90,180,270].map(rotation => <path key={rotation} d="M -13 -49 L 13 -49 L 0 -29 Z" transform={`rotate(${rotation})`} fill="#fffdf5" />)}
-              <circle r="27" fill="#493c57" />
+              <circle r="60" fill={color.hex} />
+              {[0,90,180,270].map(rotation => <path key={rotation} d="M -14 -47 L 14 -47 L 0 -27 Z" transform={`rotate(${rotation})`} fill="#faf2e2" />)}
+              <circle r="27" fill="#51465c" />
             </g>
             {Array.from({ length: game.board.laneLength }, (_, step) => {
               const p = geo.location({ zone: "lane", step }, player);
-              return <rect key={step} x={-geo.laneSpacing / 2} y="-29" width={geo.laneSpacing} height="58" transform={`translate(${p.x} ${p.y}) rotate(${angle})`} fill={color.hex} stroke="#493c57" strokeWidth="3" />;
+              return <rect key={step} x={-geo.laneSpacing / 2} y="-29" width={geo.laneSpacing} height="58" transform={`translate(${p.x} ${p.y}) rotate(${angle})`} fill={color.hex} stroke="#51465c" strokeWidth="3" />;
             })}
-            <path d={`M ${reservePoint(105,86)} Q ${reservePoint(115,67)} ${reservePoint(125,86)} L ${reservePoint(178,185)} Q ${reservePoint(188,207)} ${reservePoint(165,207)} L ${reservePoint(65,207)} Q ${reservePoint(42,207)} ${reservePoint(52,185)} Z`} fill={color.hex} opacity=".45" />
-            {[0,1,2].map(i => { const p=geo.location({zone:"reserve"},player,i);return <circle key={i} cx={p.x} cy={p.y} r="25" fill={color.hex} opacity=".35"/>;})}
+            {/* Gate arrow: white chevron with nested colored chevron pointing into the lane, like the reference board. */}
+            {(() => {
+              const p0 = geo.location({ zone: "lane", step: 0 }, player);
+              const chevron = "M -.62 -.78 L .22 0 L -.62 .78 L 0 .78 L .84 0 L 0 -.78 Z";
+              return <g transform={`translate(${p0.x} ${p0.y}) rotate(${angle})`}>
+                <path d={chevron} transform={`scale(${geo.laneSpacing * .5})`} fill="#fffdf5" />
+                <path d={chevron} transform={`scale(${geo.laneSpacing * .3})`} fill={color.hex} />
+              </g>;
+            })()}
+            <path d={`M ${reservePoint(105,86)} Q ${reservePoint(115,67)} ${reservePoint(125,86)} L ${reservePoint(178,185)} Q ${reservePoint(188,207)} ${reservePoint(165,207)} L ${reservePoint(65,207)} Q ${reservePoint(42,207)} ${reservePoint(52,185)} Z`} fill={color.deep} opacity=".85" />
+            {[0,1,2].map(i => { const p=geo.location({zone:"reserve"},player,i);return <circle key={i} cx={p.x} cy={p.y} r="24" fill="#241a2e" opacity=".5"/>;})}
           </g>;
         })}
       </svg>

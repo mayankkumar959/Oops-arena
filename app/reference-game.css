@@ -1,0 +1,50 @@
+﻿/* Gameplay screen matched to the supplied 384 x 850 reference frame. */
+.room-shell--game { max-width:none; padding:0; height:100dvh; min-height:100dvh; }
+.game-screen { display:block; position:relative; padding:0; height:100dvh; overflow:hidden; background:var(--reference-bg,#f89876); }
+.game-screen:has(.player-chip.is-turn[style*='#ffca24']) { --reference-bg:#e5bf58; }
+.game-screen:has(.player-chip.is-turn[style*='#00b9ee']) { --reference-bg:#5cabc9; }
+.game-screen:has(.player-chip.is-turn[style*='#62d044']) { --reference-bg:#99c778; }
+.game-screen:has(.player-chip.is-turn[style*='#a778ff']) { --reference-bg:#b59bdf; }
+.game-screen:has(.player-chip.is-turn[style*='#ff942e']) { --reference-bg:#edb36d; }
+.game-screen > .room-header { position:absolute; left:16px; top:calc(19.5% + var(--safe-top)); margin:0; padding:0; width:auto; min-height:0; z-index:10; border:0; }
+.game-screen .room-brand,.game-screen .room-header__right { display:none; }
+.game-screen .icon-button { width:22px; height:22px; background:#fffdf4; color:#a2bac1; padding:3px; box-shadow:none; }
+.game-info { position:absolute; right:16px; top:calc(19.5% + var(--safe-top)); z-index:11; }
+.game-info summary { cursor:pointer; list-style:none; width:28px; height:24px; display:grid; place-items:center; background:#fffdf4; color:#71939c; border-radius:20px; font-size:12px; letter-spacing:1px; }
+.game-info summary::-webkit-details-marker { display:none; }
+.game-info[open] { max-width:310px; padding:12px; border-radius:12px; background:#fffdf4; box-shadow:0 4px 16px #35233a25; }
+.game-info[open] summary { margin-left:auto; }
+.game-info__room { font-size:12px; color:#51465b; margin:8px 0 12px; }
+.game-info .players-bar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:260px; }
+.game-info .player-chip { height:38px; }
+.game-screen .game-board-wrap { position:absolute; inset:0; height:100%; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.game-screen .board,.game-screen--many .board { width:min(100vw,calc(100dvh - 210px),650px); margin:0; border:2px solid #54444d; border-radius:0; box-shadow:none; pointer-events:auto; }
+.game-screen .board__svg { border-radius:0; }
+.game-screen .board__center { width:18%; }
+.game-screen .board__center .card-face,.game-screen .board__center .deck-back { background:#e9d9f5; border:7px solid #fffaff; border-radius:3px; box-shadow:0 3px 0 #cabcd2,0 0 5px #fff7; aspect-ratio: .65; }
+.game-screen .deck-back__logo { font-family:'Trebuchet MS',sans-serif; font-weight:900; font-size:1.3em; color:#bba5cb; transform:rotate(40deg); }
+.game-screen .board__center .card-face__number { color:#55465f; font-weight:900; }
+.game-screen .action-panel { position:absolute; left:13px; right:13px; top:calc(5.8% + var(--safe-top)); width:auto; max-width:580px; margin:0 auto; min-height:0; display:block; padding:24px 16px; background:#3b2018; border:0; border-radius:17px; box-shadow:none; z-index:9; text-align:center; }
+.game-screen .action-panel__copy { width:100%; }
+.game-screen .action-panel__eyebrow,.game-screen .action-panel__hint,.game-screen .action-panel__clock,.game-screen .action-panel__card,.game-screen .autopass-bar { display:none; }
+.game-screen .action-panel__title { font-family:'Trebuchet MS',system-ui,sans-serif; color:#fff9eb; font-size:14px; font-weight:900; margin:0; line-height:1.5; }
+.game-screen .action-panel__buttons { position:fixed; bottom:calc(28px + var(--safe-bottom)); left:0; right:0; display:flex; justify-content:center; gap:10px; pointer-events:none; }
+.game-screen .action-panel__buttons > * { pointer-events:auto; }
+.game-screen .action-panel__buttons .btn { min-height:40px; border-radius:8px; }
+.game-screen .action-panel__buttons .btn--quiet { display:none; }
+.game-screen .game-toast { display:none; }
+.game-screen .flat-pawn__disc { width:71%; box-shadow:inset 2px 2px 0 #ffffff70,2px 2px 0 #302936; }
+@media(orientation:landscape) and (max-height:620px) {
+ .game-screen .board { width:min(55vw,calc(100dvh - 18px)); }
+ .game-screen .game-board-wrap { width:60%; }
+ .game-screen .action-panel { top:25%; left:63%; right:12px; padding:18px 12px; }
+ .game-screen .action-panel__buttons { left:63%; bottom:20%; }
+ .game-screen > .room-header { top:14px; left:14px; }
+ .game-info { top:14px; }
+}
+.game-screen .board--5 { border:0; clip-path:polygon(50% 0,100% 35%,82% 95%,18% 95%,0 35%); }
+.game-screen .board--6 { border:0; clip-path:polygon(50% 0,96% 25%,96% 75%,50% 100%,4% 75%,4% 25%); }
+.game-screen .flat-pawn__disc { background:var(--pawn-color); border:2px solid #302936; box-shadow:inset 2px 2px 0 #ffffff70,1px 2px 0 #302936; }
+.game-screen .flat-pawn__disc > span { display:block; width:70%; height:70%; margin:6% 0 0 4%; background:none; border-right:2px solid var(--pawn-deep); border-bottom:2px solid var(--pawn-deep); }
+.game-screen .action-panel { padding:36px 16px; }
+.game-screen .action-panel__buttons .btn { width:auto; flex:0 0 auto; max-width:190px; padding:10px 20px; }

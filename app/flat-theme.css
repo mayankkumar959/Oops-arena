@@ -307,3 +307,44 @@ body { color: var(--text); }
 @keyframes victim-away { 0%,35%{opacity:1;scale:1;rotate:0deg;translate:0 0} 85%,100%{opacity:0;scale:.25;rotate:65deg;translate:45px -40px} }
 @media(prefers-reduced-motion:reduce) { .board-special { display:none; } .board.is-swapping .flat-pawn,.board.is-bombing .flat-pawn { transition:none; } }
 
+
+/* Reference-style salmon arena: copy of the supplied gameplay frame. */
+.game-screen { background: #e8907d; }
+.game-screen .room-header { padding-top: 4px; border-bottom: 0; }
+.game-screen .room-brand { display: none; }
+.game-screen .room-header__right { margin-left: auto; }
+.game-screen .room-code { background: #fffdf2; color: #5b5566; border: 0; border-radius: 6px; font-weight: 800; }
+.game-screen .live-dot { color: #2e5b34; }
+.game-screen .icon-button { width: 34px; height: 34px; background: #fffdf2; color: #574f5e; border: 0; border-radius: 50%; box-shadow: 0 2px 0 rgba(60, 30, 25, .35); }
+.game-screen .players-bar { gap: 6px; }
+.game-screen .player-chip, .game-screen--many .player-chip { height: 38px; background: rgba(255, 253, 242, .88); border: 2px solid transparent; border-radius: 11px; color: #40334a; }
+.game-screen .player-chip.is-turn { border-color: #40334a; background: #fffdf2; }
+.game-screen .player-chip__name { color: #40334a; font-weight: 700; }
+.game-screen .player-chip__avatar { border: 2px solid #fffdf2; border-radius: 50%; }
+.game-screen .player-chip__home i { background: #d9cfc0; }
+.game-screen .player-chip__home i.is-filled { background: #40334a; }
+.game-screen .board { border: 3px solid #2c2133; box-shadow: 0 6px 0 rgba(60, 30, 25, .35); border-radius: 10px; }
+.game-screen .board__svg { border-radius: 6px; }
+.game-screen .board__center .card-face, .game-screen .board__center .deck-back { background: #e7d9f6; border: 4px solid #fdf8ff; border-radius: 10px; box-shadow: 0 3px 0 #241a2e; }
+
+/* Glossy reference pawns */
+.flat-pawn__disc { background: radial-gradient(circle at 33% 28%, rgba(255,255,255,.95) 0 10%, rgba(255,255,255,0) 46%), radial-gradient(circle at 50% 58%, var(--pawn-color) 34%, var(--pawn-deep) 108%); border: 2px solid #241a2e; box-shadow: 0 2px 0 rgba(36,26,46,.6), inset 0 -4px 6px rgba(0,0,0,.28), inset 0 2px 3px rgba(255,255,255,.35); }
+.flat-pawn__disc > span { width: 40%; height: 30%; margin: 12% 0 0 16%; border: 0; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255,255,255,.85), rgba(255,255,255,0) 70%); }
+
+/* Dark banner toast, like the reference notification */
+.game-toast { top: 12px; max-width: min(92vw, 430px); padding: 12px 20px 13px; background: #40302b; border: 0; border-radius: 12px; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
+.game-toast strong { color: #fff8ec; font-size: 1rem; letter-spacing: 0; }
+.game-toast span { color: #ecd7c6; font-size: .68rem; margin-top: 5px; }
+.game-toast--coral strong, .game-toast--orange strong, .game-toast--violet strong, .game-toast--green strong, .game-toast--blue strong, .game-toast--muted strong { color: #fff8ec; font-size: 1rem; }
+
+/* Warm cream action panel */
+.game-screen .action-panel { background: #fff8ea; border-radius: 16px; box-shadow: 0 5px 0 rgba(60, 30, 25, .3); }
+.game-screen .action-panel__eyebrow { color: #a0684f; letter-spacing: .12em; }
+.game-screen .action-panel__title { color: #3f3346; font-family: var(--display); font-weight: 800; letter-spacing: -.02em; }
+.game-screen .action-panel__hint { color: #6f5f66; }
+.game-screen .action-panel__clock { color: #8a7360; }
+.game-screen .btn--primary { background: #46334f; border-color: #46334f; color: #fff8ec; box-shadow: 0 4px 0 #2c2133; border-radius: 12px; }
+.game-screen .btn--primary:hover:not(:disabled) { background: #56405f; }
+.game-screen .btn--primary:active:not(:disabled) { box-shadow: 0 2px 0 #2c2133; }
+.game-screen .btn--ghost { color: #46334f; border-color: #cbb9a8; }
+.game-screen .flat-destination { background: #fffdf2; border: 3px solid #40334a; color: #40334a; box-shadow: 0 3px 0 rgba(0,0,0,.3); }

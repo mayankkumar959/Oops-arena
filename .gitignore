@@ -21,6 +21,10 @@ next-env.d.ts
 # test output
 /coverage
 
+# Reference images, extracted video frames, and UI screenshots
+/research/
+/screenshots/
+
 # logs and OS files
 *.log
 .DS_Store

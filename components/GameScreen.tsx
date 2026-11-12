@@ -47,7 +47,7 @@ const TOAST_META: Partial<
   swap: { title: "SWAPPING", tone: "violet" },
   finish: { title: "HOME!", tone: "green" },
   slide: { title: "SLIDE!", tone: "blue" },
-  unusable: { title: "No move", tone: "muted" },
+  unusable: { title: "You can't use this card!", tone: "muted" },
   pass: { title: "Turn passed", tone: "muted" },
 };
 
@@ -358,6 +358,8 @@ export function GameScreen({
         </div>
       </header>
 
+      <details className="game-info"><summary aria-label="Room and players">•••</summary>
+      <p className="game-info__room">Room {view.code} · {stale ? 'Reconnecting' : 'Online'}</p>
       <div className="players-bar" aria-label="Players">
         {view.players.map((player) => {
           const color = COLORS[player.color];
@@ -399,6 +401,7 @@ export function GameScreen({
           );
         })}
       </div>
+      </details>
 
       <div className="game-board-wrap">
         <Board

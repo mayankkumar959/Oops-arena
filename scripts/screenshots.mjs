@@ -217,7 +217,7 @@ async function main() {
       });
       const page = await mobile.newPage();
       await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-      await page.waitForSelector("text=No dice.");
+      await page.waitForSelector("text=Get your three pawns");
       await shoot(page, "home-mobile.png");
       await mobile.close();
 
@@ -226,7 +226,7 @@ async function main() {
       });
       const page2 = await desktop.newPage();
       await page2.goto(`${BASE}/`, { waitUntil: "networkidle" });
-      await page2.waitForSelector("text=No dice.");
+      await page2.waitForSelector("text=Get your three pawns");
       await shoot(page2, "home-desktop.png");
       await desktop.close();
     }
@@ -269,7 +269,7 @@ async function main() {
       });
       const page = await context.newPage();
       await page.goto(`${BASE}/room/${code}`, { waitUntil: "networkidle" });
-      await page.waitForSelector("text=Bring your people.");
+      await page.waitForSelector("text=Room for your friends");
       await shoot(page, "lobby-mobile.png");
       await page.setViewportSize({ width: 1440, height: 900 });
       await shoot(page, "lobby-desktop.png");
@@ -296,9 +296,9 @@ async function main() {
       await page.waitForSelector(".action-panel__clock");
       await shoot(page, "game-mobile.png");
 
-      const eligible = page.locator(".board-pawn.is-eligible").first();
+      const eligible = page.locator(".flat-pawn.is-eligible").first();
       await eligible.click();
-      await page.waitForSelector(".board-dest");
+      await page.waitForSelector(".flat-destination");
       await shoot(page, "game-mobile-selected.png");
 
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -320,6 +320,46 @@ async function main() {
       await page.goto(`${BASE}/room/${code}`, { waitUntil: "networkidle" });
       await page.waitForSelector(".board__svg");
       await shoot(page, "game-mobile-small.png");
+      await context.close();
+    }
+
+    console.log("Checking a full 5-player table");
+    const fiveHost = await api("/api/rooms", {
+      method: "POST",
+      body: { name: "Aarav" },
+    });
+    const fiveCode = fiveHost.code;
+    const fiveSessions = [fiveHost];
+    for (const name of ["Bela", "Chirag", "Diya", "Eshan"]) {
+      fiveSessions.push(
+        await api(`/api/rooms/${fiveCode}/join`, {
+          method: "POST",
+          body: { name },
+        }),
+      );
+    }
+    await api(`/api/rooms/${fiveCode}/start`, {
+      method: "POST",
+      session: fiveHost,
+    });
+    const fiveScenic = await advanceForGameplay(
+      fiveCode,
+      fiveSessions,
+      fiveHost.playerId,
+    );
+    console.log(
+      `  room ${fiveCode}, turn ${fiveScenic.game.turnNumber}, card ${fiveScenic.game.card?.kind} ${fiveScenic.game.card?.value ?? ""}`,
+    );
+    {
+      const context = await makeContext(browser, {
+        viewport: { width: 390, height: 844 },
+        session: fiveHost,
+        code: fiveCode,
+      });
+      const page = await context.newPage();
+      await page.goto(`${BASE}/room/${fiveCode}`, { waitUntil: "networkidle" });
+      await page.waitForSelector(".board__svg");
+      await shoot(page, "game-5p-mobile.png");
       await context.close();
     }
 
