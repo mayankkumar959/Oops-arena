@@ -27,7 +27,9 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - The start is included in the animation path. Only the final landing captures or triggers a slide; passing a pawn at start does not capture it or block release.
 - A friendly pawn on the final destination blocks that move. -4 cannot release a reserve pawn. Finished home pawns stay protected and cannot leave home.
 - Normal forward/backward movement never captures pawns merely passed on the way. Only the exact landing square captures. An arrow sweep triggers only when the numbered move ends on the arrow bottom; it captures opponents on that strip through the top. Passing over the bottom or landing in the middle does not trigger a slide. Capture visuals wait until the moving pawn actually reaches the occupied square.
-- Slide end (confirmed 2026-11-12): landing on the arrow bottom now visibly travels the whole strip and stops on that seat's **start dot**, one cell after the home gate. The dot is included in the slide's block/capture path; the mid-arrow capture rule is unchanged.
+- Cross-colour arrows (confirmed 2026-11-12): moving pawn kisi bhi rival colour ke arrow par slide karta hai, chahe arrow ka colour kuch bhi ho.
+- Own arrow exception (confirmed 2026-11-12): moving pawn ki apni colour ki arrow slide nahi karti. Pawn arrow bottom par ruk kar home gate/lane ki taraf continue karta hai, taaki full lap ke baad wapas start dot par na chala jaye.
+- Slide end (confirmed 2026-11-12): landing on the arrow bottom now visibly travels the whole strip and stops on the **arrow owner seat's start dot**, one cell after that seat's home gate. The dot is included in the slide's block/capture path; the mid-arrow capture rule is unchanged.
 
 ## Loading and responsiveness update
 
@@ -42,7 +44,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - 2-6 players ka online multiplayer, invite-link rooms, lobby with open slots, host "Start match".
 - Server-authoritative card draw aur moves. Browser sirf apni intent bhejta hai; legal moves server calculate karta hai.
 - 3 pawns per player, card instead of dice, one card/action per turn, no bonus turns.
-- Positive cards `+1` se `+12`, negative card `-4`, plus `BOMB` aur `SWAP` special cards.
+- Deck composition (confirmed 2026-11-12): 36 cards — `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 4, aur `SWAP` ki 4.
 - Reserve se release, backward shortcut, home-lane entry without exact roll, captures, arrow slides, bomb, swap, winner detection.
 - Room lifecycle: leave lobby/match, host transfer, last-player win, rematch, 24h abandoned-room cleanup.
 - AFK protection: poore turn ke liye 90-second timer; timeout par turn auto-skip hota hai aur UI mein countdown dikhta hai.
@@ -161,6 +163,7 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 - Ek turn mein ek card/action. Number ko do pawns mein split nahi karte.
 - Kisi bhi capture, slide, bomb ya swap par bonus turn nahi.
 - Positive movement `+1` se `+12` tak; sirf negative movement `-4`.
+- Deck: `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 4, aur `SWAP` ki 4 — total 36 cards.
 - Number card se sirf ek pawn move hota hai. `+11` ka koi numeric swap option nahi; swap alag card hai.
 
 ### Reserve se release
@@ -188,7 +191,9 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 ### Arrow / slide
 
 - Slide ke starting/bottom cell par land karne par slide trigger hoti hai.
-- Pawn pehle arrow bottom par dikhti hai, phir poora arrow strip slide karke apne seat ke start dot par rukti hai.
+- Moving pawn kisi bhi rival colour ke arrow par slide karta hai; arrow ka colour moving pawn ke liye restriction nahi hai.
+- Moving pawn ki apni colour ki arrow par slide nahi hoti: pawn arrow bottom par ruk kar home gate/lane ki taraf continue karta hai.
+- Pawn pehle arrow bottom par dikhti hai, phir poora arrow strip slide karke arrow owner seat ke start dot par rukti hai.
 - Slide trail (start dot included) mein opponent pawn ho to woh capture hota hai.
 - Beech ke normal cell par land karne se slide trigger nahi hoti.
 - Slide capture par extra turn nahi.
@@ -231,22 +236,16 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 
 Yeh points implementation mein default ke saath live hain, lekin **confirmed rules nahi hain**. Inhe product decisions ke roop mein sign off karna hai. Sab constants/config ek jagah hain taaki change karna aasan ho.
 
-1. **Reserve release counting:** abhi kisi bhi positive card se pawn seedha start cell par aati hai; card value start cell se aage count nahi hoti. README mein yeh explicitly pending tha.
-2. **Slide ownership/exception:** har player ka apna 4-cell arrow strip hai jo seat ke start dot par khatam hota hai (home gate se ek cell aage; confirmed 2026-11-12). Slide trail mein apni pawn ho (start dot included) to slide trigger nahi hoti aur pawn starting cell par ruk jaati hai; starting cell par own pawn ho to move legal nahi. "Apne colour ki slide par exception" confirm nahi hua.
-3. **Slide ke end par opponent:** slide path (start dot sameth) par opponent ho to capture hota hai. Slide trail ke beech ke opponent bhi capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
-4. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
-5. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
-6. **Deck composition:** nimnalikhit deck use ho raha hai:
-   - `+1` se `+12`: har value ki 2 copies = 24 cards
-   - `-4`: 4 copies
-   - `BOMB`: 2 copies
-   - `SWAP`: 2 copies
+Slide ownership/own-arrow exception aur deck composition ab section 6 mein confirmed hain.
 
-   Total 32 cards. Shuffle seeded RNG se hota hai; deck khatam hone par discard pile reshuffle hoti hai. Actual video/rulebook deck isse alag ho sakta hai.
-7. **Board geometry (2-6 players):** outer track lengths `{2: 36, 3: 42, 4: 48, 5: 50, 6: 48}` cells, har player ke liye 5-cell home lane. Starts equally spaced hain. 5th/6th player colours violet/orange hain. Yeh fair default hai, final geometry user confirmation ke baad lock hogi.
-8. **Turn order / starting player:** host seat 0 se shuru karta hai, turn seat order mein chalta hai. Coin toss ya random first player abhi nahi hai.
-9. **Room policies (implemented defaults):** join-after-start blocked hai; explicit leave par player remove hota hai aur host transfer hota hai; lobby host 45s offline rehne par next online player host ban jaata hai; aakhri bacha player abandoned match jeet jaata hai; koi bhi member finished match ke baad rematch start kar sakta hai; turn 90s tak AFK rehne par auto-skip hota hai; 24h purane rooms automatic delete hote hain. Yeh sab code mein live hain, lekin user ne individually confirm nahi kiya - values `lib/game/config.ts` mein change ho sakti hain.
-10. **Reconnect:** same browser mein token save rehne se reconnect hota hai. Cross-device session transfer ya "claim seat" flow nahi hai.
+1. **Reserve release counting:** abhi kisi bhi positive card se pawn seedha start cell par aati hai; card value start cell se aage count nahi hoti. README mein yeh explicitly pending tha.
+2. **Slide ke end par opponent:** slide path (start dot sameth) par opponent ho to capture hota hai. Slide trail ke beech ke opponent bhi capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
+3. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
+4. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
+5. **Board geometry (2-6 players):** outer track lengths `{2: 36, 3: 42, 4: 48, 5: 50, 6: 48}` cells, har player ke liye 5-cell home lane. Starts equally spaced hain. 5th/6th player colours violet/orange hain. Yeh fair default hai, final geometry user confirmation ke baad lock hogi.
+6. **Turn order / starting player:** host seat 0 se shuru karta hai, turn seat order mein chalta hai. Coin toss ya random first player abhi nahi hai.
+7. **Room policies (implemented defaults):** join-after-start blocked hai; explicit leave par player remove hota hai aur host transfer hota hai; lobby host 45s offline rehne par next online player host ban jaata hai; aakhri bacha player abandoned match jeet jaata hai; koi bhi member finished match ke baad rematch start kar sakta hai; turn 90s tak AFK rehne par auto-skip hota hai; 24h purane rooms automatic delete hote hain. Yeh sab code mein live hain, lekin user ne individually confirm nahi kiya - values `lib/game/config.ts` mein change ho sakti hain.
+8. **Reconnect:** same browser mein token save rehne se reconnect hota hai. Cross-device session transfer ya "claim seat" flow nahi hai.
 
 Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/game/engine.ts` change honge; server/view/UI ko mostly chhune ki zaroorat nahi padegi.
 
@@ -283,12 +282,12 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 10. Verification
 
-- `npm test` - 47 Vitest tests pass (41 engine + 6 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, slides ending on the start dot/blocking, bomb/swap protection, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
+- `npm test` - 54 Vitest tests pass (48 engine + 6 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, cross-colour slides, own-arrow pass-through, slides ending on the arrow owner's start dot/blocking, bomb/swap protection and frequency, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
 - `npm run test:db` - 13 assertions pass in PGlite/Postgres: schema + migration idempotency, deferrable seat constraint, roster/color compaction without transient unique violations, heartbeat CTE, join lock/seat claim, join-after-start block, 24h cleanup.
 - `npx tsc --noEmit` - pass.
 - `npm run build` - pass (Next.js production build).
 - `node scripts/smoke.mjs` - full 3-player match API test pass; uske baad rematch, mid-match leave, host transfer, last-player finish, rematch guard, lobby host transfer + start bhi pass; no deck/token leakage.
-- `node scripts/verify-slide-dot.mjs http://localhost:3013` - browser fixture check: pawn visibly travels the whole arrow and stops on the start dot, captures the rival on the strip, swap/bomb/slide/home sounds play, and the selected pawn shows its gold ring + check badge.
+- `node scripts/verify-slide-dot.mjs http://localhost:3013` - browser fixture check: a pawn slides on a rival colour's arrow and visibly stops on the arrow owner's start dot, a pawn on its own arrow stops on the bottom instead of sliding home, captures the rival on the strip, swap/bomb/slide/home sounds play, and the selected pawn shows its gold ring + check badge.
 - `node scripts/screenshots.mjs` - screenshots generated aur manually inspect kiye gaye: mobile home/join/lobby, 3p game with AFK countdown + selected destination, desktop, landscape (844x390), small phone (320x568), 6p mobile/desktop/landscape, winner overlay with Rematch/Leave room.
 
 **Actual device testing:** Android/iPhone par real-device run abhi nahi hua. Chrome DevTools/Playwright viewports se responsive behavior verify kiya gaya hai; iOS Safari safe-area aur address-bar behavior deploy ke baad device par check karna hoga.

@@ -362,7 +362,10 @@ function landOnTrack(
 
   if (allowSlide) {
     const found = slideAtCell(state.board, cell);
-    if (found) {
+    // A pawn's own arrow sits just before its home gate and points back to
+    // its start dot. Sliding there would undo the lap, so the owner passes
+    // over it and continues home; every rival-coloured arrow still slides.
+    if (found && found.seat !== player.seat) {
       const trail = found.cells.filter((candidate) => candidate !== cell);
       const blocked = trail.some(
         (candidate) =>

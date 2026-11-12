@@ -177,7 +177,10 @@ export function mod(value: number, length: number): number {
   return ((value % length) + length) % length;
 }
 
-/** Provisional deck. The README still marks deck composition as pending. */
+/**
+ * Deck composition. Special cards are intentionally common enough to show up
+ * in a normal match: four copies each of BOMB and SWAP in the 36-card deck.
+ */
 export const DECK_SPEC: Array<
   | { kind: "move"; value: number; count: number }
   | { kind: "bomb"; count: number }
@@ -189,8 +192,8 @@ export const DECK_SPEC: Array<
     count: 2,
   })),
   { kind: "move", value: -4, count: 4 },
-  { kind: "bomb", count: 2 },
-  { kind: "swap", count: 2 },
+  { kind: "bomb", count: 4 },
+  { kind: "swap", count: 4 },
 ];
 
 export function cardLabel(card: Card): string {

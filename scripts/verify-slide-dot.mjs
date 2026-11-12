@@ -1,7 +1,9 @@
 /**
- * Browser check for the confirmed slide rule:
- * landing on the arrow bottom must visibly travel the whole arrow and stop
- * on the seat's start dot, capturing rivals on the way.
+ * Browser check for the confirmed slide rules:
+ * - any colour's pawn slides on a rival colour's arrow;
+ * - a pawn's own arrow is a pass-through so it can continue toward home;
+ * - landing on the arrow bottom visibly travels the whole strip and stops on
+ *   the arrow owner's start dot, capturing rivals on the way.
  */
 import { chromium } from 'playwright-core';
 
@@ -25,13 +27,17 @@ async function api(path, body, session) {
 
 const host = await api('/api/rooms', { name: 'Slide host' });
 const guest = await api(`/api/rooms/${host.code}/join`, { name: 'Rival' });
+// A four-player board keeps the concrete cell indices (8/12 and 43/44) stable.
+await api(`/api/rooms/${host.code}/join`, { name: 'Blue guest' });
+await api(`/api/rooms/${host.code}/join`, { name: 'Green guest' });
 await api(`/api/rooms/${host.code}/start`, {}, host);
 
 let view = (await api(`/api/rooms/${host.code}`, null, host)).room;
 const actor = host.playerId;
 const rival = guest.playerId;
 
-const slidePath = [44, 45, 46, 47, 0].map((cell) => ({ zone: 'track', cell }));
+// Seat 0 (red) deliberately lands on seat 1's (yellow) arrow at cell 8.
+const slidePath = [8, 9, 10, 11, 12].map((cell) => ({ zone: 'track', cell }));
 view.version += 1;
 view.game.phase = 'awaitingMove';
 view.game.turnNumber = 1;
@@ -39,12 +45,12 @@ view.game.turnPlayerId = actor;
 view.game.turnSeat = 0;
 view.game.card = { id: 'slide-1', kind: 'move', value: 1 };
 view.game.pawns[actor] = [
-  { zone: 'track', cell: 43 },
+  { zone: 'track', cell: 7 },
   { zone: 'reserve' },
   { zone: 'reserve' },
 ];
 view.game.pawns[rival] = [
-  { zone: 'track', cell: 46 },
+  { zone: 'track', cell: 10 },
   { zone: 'track', cell: 20 },
   { zone: 'reserve' },
 ];
@@ -52,10 +58,10 @@ view.game.legalMoves = [
   {
     kind: 'number',
     pawnIndex: 0,
-    to: { zone: 'track', cell: 0 },
+    to: { zone: 'track', cell: 12 },
     path: slidePath,
     captures: [{ playerId: rival, pawnIndex: 0 }],
-    slide: { start: 44, end: 0, cells: slidePath.map((p) => p.cell), blocked: false },
+    slide: { start: 8, end: 12, cells: slidePath.map((p) => p.cell), blocked: false },
     finishes: false,
   },
 ];
@@ -119,13 +125,29 @@ try {
       };
     }, cell);
 
-  const dot = await cellCenter(0);
-  if (!dot) throw new Error('Could not find the start dot cell');
+  const waitForPawnAtCell = async (cell, timeout = 6000) => {
+    const target = await cellCenter(cell);
+    if (!target) throw new Error(`Could not find track cell ${cell}`);
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const box = await pawn.boundingBox();
+      if (box) {
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (Math.hypot(x - target.x, y - target.y) <= target.size * 0.6) return;
+      }
+      await page.waitForTimeout(50);
+    }
+    throw new Error(`Pawn did not settle on track cell ${cell}`);
+  };
+
+  const dot = await cellCenter(12);
+  if (!dot) throw new Error('Could not find the rival start dot cell');
 
   // Publish the resolved move. The fallback poll picks it up within 2s.
   view = structuredClone(view);
   view.version += 1;
-  view.game.pawns[actor][0] = { zone: 'track', cell: 0 };
+  view.game.pawns[actor][0] = { zone: 'track', cell: 12 };
   view.game.pawns[rival][0] = { zone: 'reserve' };
   view.game.events.push(
     { id: 3, at: Date.now(), type: 'move', text: 'move', playerId: actor, card: view.game.card },
@@ -187,7 +209,7 @@ try {
 
   const captured = page.getByRole('button', { name: 'Rival, pawn 1 in reserve', exact: true });
   await captured.waitFor({ timeout: 5000 });
-  console.log(`PASS slide: pawn travelled ${distinct} distinct positions and stopped on the start dot`);
+  console.log(`PASS cross-colour slide: pawn travelled ${distinct} distinct positions and stopped on the rival start dot`);
   console.log('PASS slide capture: rival pawn on the arrow returned to reserve');
 
   const slideSounds = await page.evaluate(() => window.__sounds ?? []);
@@ -195,6 +217,78 @@ try {
     throw new Error(`Slide sound did not play: ${JSON.stringify(slideSounds)}`);
   }
   console.log('PASS slide sound: whoosh played alongside the arrow slip');
+
+  // A pawn's own arrow must be a pass-through, not a trip back to its start.
+  // Publish the starting state first so the animation has a one-cell path.
+  view = structuredClone(view);
+  view.version += 1;
+  view.game.phase = 'awaitingMove';
+  view.game.turnPlayerId = actor;
+  view.game.turnSeat = 0;
+  view.game.card = { id: 'own-arrow', kind: 'move', value: 1 };
+  view.game.legalMoves = [{
+    kind: 'number',
+    pawnIndex: 0,
+    to: { zone: 'track', cell: 44 },
+    path: [{ zone: 'track', cell: 44 }],
+    captures: [],
+    finishes: false,
+  }];
+  view.game.pawns[actor] = [
+    { zone: 'track', cell: 43 },
+    { zone: 'reserve' },
+    { zone: 'reserve' },
+  ];
+  view.game.pawns[rival] = [
+    { zone: 'track', cell: 45 },
+    { zone: 'reserve' },
+    { zone: 'reserve' },
+  ];
+  await waitForPawnAtCell(43);
+
+  view = structuredClone(view);
+  view.version += 1;
+  view.game.phase = 'awaitingDraw';
+  view.game.card = null;
+  view.game.legalMoves = [];
+  view.game.pawns[actor][0] = { zone: 'track', cell: 44 };
+  view.game.events.push({
+    id: (view.game.events.at(-1)?.id ?? 0) + 1,
+    at: Date.now(),
+    type: 'move',
+    text: 'own arrow move',
+    playerId: actor,
+  });
+  await waitForPawnAtCell(44);
+  // Let the one-cell animation fully settle before comparing positions.
+  await page.waitForTimeout(400);
+
+  const ownArrow = await cellCenter(44);
+  const redStart = await cellCenter(0);
+  const settled = await pawn.boundingBox();
+  if (!ownArrow || !redStart || !settled) {
+    throw new Error('Could not measure the own-arrow result');
+  }
+  const settledCenter = {
+    x: settled.x + settled.width / 2,
+    y: settled.y + settled.height / 2,
+  };
+  const ownTolerance = ownArrow.size * 0.6;
+  if (Math.hypot(settledCenter.x - ownArrow.x, settledCenter.y - ownArrow.y) > ownTolerance) {
+    await page.screenshot({ path: 'screenshots/animation-own-arrow.png' });
+    throw new Error(
+      `Pawn did not stop on its own arrow bottom: ${JSON.stringify({
+        ownArrow,
+        redStart,
+        settledCenter,
+        ownTolerance,
+      })}`,
+    );
+  }
+  if (Math.hypot(settledCenter.x - redStart.x, settledCenter.y - redStart.y) <= ownTolerance) {
+    throw new Error('Pawn incorrectly slid back to its own start dot');
+  }
+  console.log('PASS own arrow: pawn stopped before home instead of sliding back');
 
   const publishSpecial = async (kind) => {
     await page.evaluate(() => { window.__sounds = []; });
