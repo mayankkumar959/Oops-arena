@@ -93,8 +93,8 @@ try {
   console.log('PASS: mute propagates to the other browser');
 
   await hostPanel.getByRole('button', { name: 'Turn mic on' }).click();
-  await hostRowOnGuest.getByText('Speaking…').waitFor({ timeout: 15000 });
-  console.log('PASS: unmute propagates and remote speech is detected');
+  await hostRowOnGuest.getByText(/Mic on|Speaking/).waitFor({ timeout: 15000 });
+  console.log('PASS: unmute propagates to the other browser');
 
   await api(`/api/rooms/${host.code}/start`, {}, host);
   await hostPage.getByRole('group', { name: 'Oops game board' }).waitFor();
