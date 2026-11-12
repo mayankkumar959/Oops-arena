@@ -2,6 +2,7 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import type { ColorId, GameState, RoomStatus } from "@/lib/game/types";
 import { colorForSeat, MAX_PLAYERS } from "@/lib/game/config";
 import { StoreError } from "./store-error";
+import { emitRoomChange } from "./room-events";
 
 export interface StoredPlayer {
   id: string;
@@ -69,6 +70,7 @@ class MemoryRoomStore implements RoomStore {
       throw new StoreError("code_taken", "Room code already exists.");
     }
     this.rooms.set(code, structuredClone({ ...room, code }));
+    emitRoomChange(code);
   }
 
   async getRoom(code: string): Promise<RoomData | null> {
@@ -98,6 +100,7 @@ class MemoryRoomStore implements RoomStore {
     room.updatedAt = Date.now();
     room.version += 1;
     this.rooms.set(key, structuredClone(room));
+    emitRoomChange(key);
     return structuredClone(room);
   }
 
@@ -111,6 +114,7 @@ class MemoryRoomStore implements RoomStore {
     next.version = expectedVersion + 1;
     next.updatedAt = Date.now();
     this.rooms.set(key, next);
+    emitRoomChange(key);
     return true;
   }
 
@@ -151,6 +155,7 @@ class MemoryRoomStore implements RoomStore {
     next.version = expectedVersion + 1;
     next.updatedAt = Date.now();
     this.rooms.set(key, next);
+    emitRoomChange(key);
     return true;
   }
 
@@ -159,6 +164,7 @@ class MemoryRoomStore implements RoomStore {
     const current = this.rooms.get(key);
     if (!current || current.version !== expectedVersion) return false;
     this.rooms.delete(key);
+    emitRoomChange(key);
     return true;
   }
 

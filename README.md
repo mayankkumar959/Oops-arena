@@ -33,7 +33,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - Create/join responses include the authenticated public lobby, avoiding a second blocking fetch before displaying it.
 - The current tab caches public room snapshots for up to five minutes. Reload restores the board immediately after hydration, then refreshes it from the server. Expired/removed sessions clear the snapshot.
 - Background updates keep the current board visible; buttons keep their labels and icons instead of swapping to spinners. Pending actions still prevent duplicate submissions, and real connection failures remain visible.
-- Visible tabs poll every 500ms after each response, hidden tabs every 4s; requests never overlap within a polling loop. Returning to the tab or reconnecting refreshes immediately.
+- Superseded by the live transport below: healthy connections no longer use 500ms polling, and hidden tabs disconnect entirely.
 - Presence writes run only when the heartbeat is due, rather than on every poll. Server confirmation and network latency still apply to actions; the UI does not promise zero network delay.
 
 ## 1. Ab kya ban chuka hai (Status)
@@ -58,7 +58,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 | Styling | Plain global CSS (`app/globals.css`), koi Tailwind nahi |
 | Database | Neon Postgres (`@neondatabase/serverless`); `DATABASE_URL` set na ho to in-memory dev store |
 | Hosting target | Vercel |
-| Realtime | 1-second client polling (tab hidden ho to 4s). Server unusable cards ko auto-pass karta hai aur AFK turn ko 90s par skip karta hai, isliye koi WebSocket infra zaroori nahi |
+| Realtime | Authenticated SSE push with Postgres LISTEN/NOTIFY; no fast polling on a healthy connection. Bounded polling fallback, hidden/idle pause, server-side AFK deadlines. |
 | Auth | Per-room random session token; DB mein sirf SHA-256 hash. Login ya public matchmaking nahi hai. |
 | Validation | Zod request bodies par; room version CAS (compare-and-swap) har mutation par |
 
@@ -142,7 +142,14 @@ Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane aban
 
 ### Transport note
 
-Vercel serverless functions ke beech in-process events share nahi hote. Isliye real-time updates **1s polling** se aate hain aur poora authoritative state Neon se read hota hai. Card reveal aur turn pass bhi server par atomic version check ke saath hote hain, isliye do devices ka race duplicate move nahi bana sakta. Future mein upgrade ke liye SSE/WebSocket ya Neon-backed event channel add ho sakta hai, lekin MVP ke liye polling sufficient hai.
+Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shared process memory. A room trigger publishes only its code after a version/status mutation; the authenticated SSE endpoint reads and pushes that viewer's public snapshot. One direct Neon session per function instance serves its subscribed rooms and closes when the last stream ends. No logical replication, Redis, extra credentials, or new dependencies are needed. Normal actions still use the existing authenticated HTTP endpoints and server-side version checks; pawns move only after confirmation.
+
+- Apply `db/migrations/002_room_notifications.sql` to existing databases before deploying. Fresh installs get the same trigger from `db/schema.sql`. Notifications are transactional and contain no deck, session token or private room state. Membership is rechecked before every pushed snapshot.
+- `/api/ping` returns an uncached 204 without importing the database. The connection badge shows measured HTTP network RTT, not move-confirmation latency; it never invents ping values. Stream heartbeats also issue no SQL.
+- Healthy streams replace fast polling. Presence refresh is at most roughly once every 30-45 seconds without room activity; active game deadlines trigger an exact-time refresh for auto-pass/AFK. Presence indicators allow a 60-second grace period.
+- Hidden tabs disconnect. After four minutes without local interaction or real game actions, the client pauses all requests; finished matches pause after one minute. A visible badge offers reconnection, and a tap, key press or tab return resumes with a fresh authoritative snapshot. An idle lobby may need that tap before receiving later changes.
+- Streams rotate before the Vercel timeout and reconnect with backoff. If streaming is unavailable, fallback reads are no faster than every 2 seconds during a game or 5 seconds otherwise. Hidden/idle safeguards apply to fallback too. Active matches still consume Neon compute time; this does not guarantee an unlimited free tier.
+- Verification: `node scripts/verify-live.mjs` checks two-client push, auth/origin rejection, ping/heartbeat isolation, no fast polling, hidden-tab resume and a simulated ten-minute idle pause. `node scripts/verify-room-notifications.mjs` validates commit-only notifications and rerunnable migration in PGlite.
 
 ## 6. Implemented rules (confirmed)
 

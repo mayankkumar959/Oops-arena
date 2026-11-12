@@ -22,6 +22,7 @@ try {
     sessionStorage.setItem('oops.view.v1.' + host.code, JSON.stringify({ at: Date.now(), room: view }));
   }, { host, view });
   let freshFinished = false;
+  await page.route(`**/api/rooms/${host.code}/live`, route => route.fulfill({ status: 503, json: { error: 'Snapshot fixture' } }));
   await page.route(`**/api/rooms/${host.code}`, async route => {
     await new Promise(resolve => setTimeout(resolve, 1600));
     await route.continue();

@@ -14,6 +14,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(({code,s})=>localStorage.setItem('oops.session.'+code,JSON.stringify(s)),{code:host.code,s:host});
  await page.route(`**/api/rooms/${host.code}`,route=>route.fulfill({json:{room:view}}));
+ await page.route(`**/api/rooms/${host.code}/live`,route=>route.fulfill({status:503,json:{error:'Snapshot fixture'}}));
  await page.goto(`${base}/room/${host.code}`);
  await page.getByRole('group',{name:'Oops game board'}).waitFor();
  for(const kind of ['swap','bomb']){

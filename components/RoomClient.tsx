@@ -24,6 +24,8 @@ import {
 } from "@/lib/client/session";
 import type { RoomPeek, RoomView } from "@/lib/game/view";
 import { clearRoomSnapshot, loadRoomSnapshot, saveRoomSnapshot } from "@/lib/client/room-cache";
+import { connectRoom, type ConnectionInfo } from "@/lib/client/live-room";
+import { NetworkStatus } from "./NetworkStatus";
 import { GameScreen } from "./GameScreen";
 import { Lobby } from "./Lobby";
 import {
@@ -49,6 +51,8 @@ export function RoomClient({ code }: RoomClientProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const actionPending = useRef(false);
+  const live = useRef<ReturnType<typeof connectRoom> | null>(null);
+  const [connection, setConnection] = useState<ConnectionInfo>({ mode: "connecting", ping: null });
 
   useEffect(() => {
     const saved = loadSession(code);
@@ -86,24 +90,16 @@ export function RoomClient({ code }: RoomClientProps) {
 
   useEffect(() => {
     if (!session) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    let inFlight = false;
     setLoading(true);
-
-    const tick = async () => {
-      if (cancelled || inFlight) return;
-      if (timer) window.clearTimeout(timer);
-      inFlight = true;
-      try {
-        const room = await fetchRoomRequest(code, session);
-        if (cancelled) return;
+    const channel = connectRoom({
+      code,
+      session,
+      onConnection: setConnection,
+      onRoom: room => {
         setView((previous) => {
           if (!previous) return room;
           if (room.version < previous.version) return previous;
           if (previous.version !== room.version) return room;
-          // Presence heartbeats do not bump the room version, so apply the
-          // new view when an online/offline indicator changes.
           const previousPresence = previous.players
             .map((player) => `${player.id}:${player.online}`)
             .join("|");
@@ -115,8 +111,8 @@ export function RoomClient({ code }: RoomClientProps) {
         setStale(false);
         setFatalError(null);
         setLoading(false);
-      } catch (cause) {
-        if (cancelled) return;
+      },
+      onError: cause => {
         if (cause instanceof ApiError && cause.status === 401) {
           clearSession(code);
           clearRoomSnapshot(code);
@@ -140,26 +136,12 @@ export function RoomClient({ code }: RoomClientProps) {
         setStale(true);
         setFatalError(cause instanceof Error ? cause.message : "Couldn't reconnect to this room. Please try again.");
         setLoading(false);
-      } finally {
-        inFlight = false;
-      }
-      if (!cancelled) {
-        timer = window.setTimeout(
-          tick,
-          document.visibilityState === "hidden" ? 4000 : 500,
-        );
-      }
-    };
-
-    void tick();
-    const resume = () => { if (document.visibilityState !== "hidden") void tick(); };
-    window.addEventListener("online", resume);
-    document.addEventListener("visibilitychange", resume);
+      },
+    });
+    live.current = channel;
     return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-      window.removeEventListener("online", resume);
-      document.removeEventListener("visibilitychange", resume);
+      channel.close();
+      if (live.current === channel) live.current = null;
     };
   }, [code, session]);
 
@@ -466,6 +448,7 @@ export function RoomClient({ code }: RoomClientProps) {
 
   return (
     <div className={`room-shell${view.status === "lobby" ? "" : " room-shell--game"}`}>
+      <NetworkStatus connection={connection} onResume={() => live.current?.resume()} />
       {view.status === "lobby" ? (
         <Lobby
           view={view}

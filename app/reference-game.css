@@ -1,4 +1,14 @@
 ﻿/* Gameplay screen matched to the supplied 384 x 850 reference frame. */
+.network-status { position:fixed; z-index:12; top:calc(19.5dvh + var(--safe-top)); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:5px 9px; min-height:26px; border:0; border-radius:20px; background:#fffdf4d9; color:#385642; font:650 10px/1.3 'Segoe UI',sans-serif; cursor:pointer; white-space:nowrap; }
+.room-shell:not(.room-shell--game) > .network-status { top:calc(78px + var(--safe-top)); }
+.network-status__bars { display:flex; align-items:flex-end; gap:2px; height:11px; color:#38904d; }
+.network-status__bars i { width:3px; height:4px; border-radius:1px; background:currentColor; }
+.network-status__bars i:nth-child(2) { height:7px; }
+.network-status__bars i:nth-child(3) { height:10px; }
+.network-status--fair .network-status__bars { color:#a37816; }
+.network-status--poor .network-status__bars { color:#bc4b3f; }
+.network-status--paused .network-status__bars,.network-status--unknown .network-status__bars { color:#7d8581; }
+.network-status small { font-size:9px; color:#796332; }
 .room-shell--game { max-width:none; padding:0; height:100dvh; min-height:100dvh; }
 .game-screen { display:block; position:relative; padding:0; height:100dvh; overflow:hidden; background:var(--reference-bg,#f89876); }
 .game-screen:has(.player-chip.is-turn[style*='#ffca24']) { --reference-bg:#e5bf58; }
