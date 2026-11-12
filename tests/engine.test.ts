@@ -331,7 +331,7 @@ describe("capture and slides", () => {
     const ready = playable(state, moveCard(3));
     const move = numberMove(ready, 0);
     expect(move.slide?.start).toBe(44);
-    expect(move.to).toEqual({ zone: "track", cell: 47 });
+    expect(move.to).toEqual({ zone: "track", cell: 0 });
     expect(move.captures).toEqual([{ playerId: "p1", pawnIndex: 1 }, { playerId: "p1", pawnIndex: 2 }]);
     expect(applyLegalMove(ready, move).pawns.p1[0]).toEqual({ zone: "track", cell: 42 });
   });
@@ -382,14 +382,61 @@ describe("capture and slides", () => {
       0,
     );
     const move = numberMove(ready, 0);
-    expect(move.slide).toMatchObject({ blocked: false, start: 44, end: 47 });
-    expect(move.to).toEqual({ zone: "track", cell: 47 });
+    expect(move.slide).toMatchObject({ blocked: false, start: 44, end: 0 });
+    expect(move.to).toEqual({ zone: "track", cell: 0 });
     expect(move.captures).toContainEqual({ playerId: "p1", pawnIndex: 1 });
 
     const after = applyLegalMove(ready, move, 2000);
-    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 47 });
+    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 0 });
     expect(after.pawns.p1[1]).toEqual({ zone: "reserve" });
     expect(after.turnSeat).toBe(1);
+  });
+
+  it("slides onto the start dot and captures a rival standing on it", () => {
+    const state = makeState();
+    const ready = playable(
+      withPawns(state, {
+        p0: [
+          { zone: "track", cell: 43 },
+          { zone: "reserve" },
+          { zone: "reserve" },
+        ],
+        p1: [
+          { zone: "track", cell: 0 },
+          { zone: "reserve" },
+          { zone: "reserve" },
+        ],
+      }),
+      moveCard(1),
+      0,
+    );
+    const move = numberMove(ready, 0);
+    expect(move.slide).toMatchObject({ blocked: false, start: 44, end: 0 });
+    expect(move.to).toEqual({ zone: "track", cell: 0 });
+    expect(move.captures).toEqual([{ playerId: "p1", pawnIndex: 0 }]);
+
+    const after = applyLegalMove(ready, move, 2000);
+    expect(after.pawns.p0[0]).toEqual({ zone: "track", cell: 0 });
+    expect(after.pawns.p1[0]).toEqual({ zone: "reserve" });
+  });
+
+  it("blocks the slide when the player's own pawn sits on the start dot", () => {
+    const state = makeState();
+    const ready = playable(
+      withPawns(state, {
+        p0: [
+          { zone: "track", cell: 43 },
+          { zone: "track", cell: 0 },
+          { zone: "reserve" },
+        ],
+      }),
+      moveCard(1),
+      0,
+    );
+    const move = numberMove(ready, 0);
+    expect(move.slide).toMatchObject({ blocked: true, start: 44, end: 0 });
+    expect(move.to).toEqual({ zone: "track", cell: 44 });
+    expect(move.captures).toHaveLength(0);
   });
 
   it("blocks a slide when one of the player's own pawns is on the strip", () => {

@@ -141,12 +141,14 @@ export function slideStartCell(board: BoardConfig, seat: number): number {
 }
 
 export function slideEndCell(board: BoardConfig, seat: number): number {
-  return entryCell(board, seat);
+  // The slide finishes on the seat's start dot, one cell past the home gate.
+  return board.starts[seat];
 }
 
 /** Cells strictly between a slide's start and end, excluding the start. */
 export function slideTrailCells(board: BoardConfig, seat: number): number[] {
-  return Array.from({ length: board.slideLength - 1 }, (_, index) =>
+  // Includes the start dot as the final cell of the slide.
+  return Array.from({ length: board.slideLength }, (_, index) =>
     mod(slideStartCell(board, seat) + index + 1, board.trackLength),
   );
 }

@@ -128,8 +128,43 @@ button, a, input { touch-action: manipulation; }
 .flat-pawn__disc { display: block; width: 65%; aspect-ratio: 1; background: var(--pawn-color); border: 2px solid #302936; border-radius: 50%; box-shadow: inset 2px 2px 0 #ffffff70, 1px 2px 0 #302936; }
 .flat-pawn__disc > span { display: block; width: 70%; height: 70%; margin: 6% 0 0 4%; border-radius: 50%; border-right: 2px solid var(--pawn-deep); border-bottom: 2px solid var(--pawn-deep); }
 .flat-pawn.is-eligible::before, .flat-pawn.is-target::before { content: ""; position: absolute; inset: 0; border: 2px dashed #fffdf9; border-radius: 50%; }
-.flat-pawn.is-selected::before { border: 3px solid #fffdf9; }
-.flat-pawn.is-selected { z-index: 7; }
+.flat-pawn.is-selected {
+  z-index: 9;
+  transform: translate(-50%,-50%) scale(1.12);
+}
+.flat-pawn.is-selected::before {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  border: 3px solid #2a2233;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fffdf9, 0 0 0 6px #ffd137, 0 0 18px 5px #ffd13799;
+  animation: selected-pawn-pulse 1.15s ease-in-out infinite;
+}
+.flat-pawn.is-selected::after {
+  content: "✓";
+  position: absolute;
+  right: -18%;
+  top: -22%;
+  width: 48%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #2a2233;
+  color: #fffdf9;
+  font-size: clamp(8px, 2.2vw, 13px);
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 0 2px #fffdf9;
+}
+@keyframes selected-pawn-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px #fffdf9, 0 0 0 6px #ffd137, 0 0 14px 3px #ffd13780; }
+  50% { box-shadow: 0 0 0 2px #fffdf9, 0 0 0 6px #ffd137, 0 0 24px 8px #ffd137; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flat-pawn.is-selected::before { animation: none; }
+}
 .flat-pawn.is-home { width: 4.5%; }
 .flat-destination { position: absolute; width: 7%; aspect-ratio: 1; transform: translate(-50%,-50%); background: #fffdf9; border: 3px solid #50415f; color: #50415f; font-size: clamp(12px,3vw,22px); font-weight: 900; border-radius: 50%; z-index: 8; padding: 0; }
 .action-panel { flex: none; min-height: 100px; background: #fffdf9; border: 0; border-radius: 14px; padding: 12px; gap: 10px; box-shadow: none; }
@@ -278,7 +313,7 @@ body { color: var(--text); }
   .home__table-board { width: min(82%,350px); left: 50%; top: 13%; transform: translateX(-50%) rotate(-8deg); }
   .home__table-caption { color: #656859; }
 }
-/* Movement and card feedback. Audio remains movement-only. */
+/* Movement and card feedback. Sound effects are synthesised in use-pawn-sound. */
 .flat-pawn { transition: left 110ms linear, top 110ms linear; }
 .board-center-card { animation: card-turn .3s ease-out both; transform-origin: center; }
 @keyframes card-turn { from { transform: perspective(500px) rotateY(90deg) scale(.88); } to { transform: perspective(500px) rotateY(0) scale(1); } }
@@ -288,7 +323,7 @@ body { color: var(--text); }
 .pawn-burst--capture span { display:block; background:#fffaf0; color:#bb3c38; padding:6px 10px; border:2px solid #bb3c38; border-radius:8px; font-weight:900; font-size:clamp(12px,3vw,20px); animation:capture-pop .9s ease-out both; }
 @keyframes capture-pop { 0% { opacity:0; transform:scale(.4); } 20% { opacity:1; transform:scale(1.15); } 70% { opacity:1; } 100% { opacity:0; transform:translateY(-28px) scale(.9); } }
 @media(prefers-reduced-motion:reduce) { .flat-pawn { transition:none; } .board-center-card,.pawn-burst span { animation:none; } }
-/* Special-card choreography: all visual, with no additional sounds. */
+/* Special-card choreography. Swap and bomb audio is handled by use-pawn-sound. */
 .board.is-swapping .flat-pawn, .board.is-bombing .flat-pawn { transition: left 650ms cubic-bezier(.22,.65,.2,1), top 650ms cubic-bezier(.22,.65,.2,1); }
 .board-special { position:absolute; inset:16% 14%; display:flex; flex-direction:column; justify-content:center; align-items:center; z-index:20; pointer-events:none; animation:special-enter 1.5s ease both; }
 .board-special::before { content:''; position:absolute; inset:-20% -16%; background:#352b4780; border-radius:10%; z-index:-1; }

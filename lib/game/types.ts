@@ -27,7 +27,7 @@ export interface BoardConfig {
   trackLength: number;
   /** Number of cells in each player's private home lane. */
   laneLength: number;
-  /** Number of ring cells covered by one slide. */
+  /** Distance in ring cells from a slide's bottom cell to its start dot. */
   slideLength: number;
   /** Ring cell where each seat's pawn enters from reserve, indexed by seat. */
   starts: number[];

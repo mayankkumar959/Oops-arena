@@ -8,7 +8,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 
 ## Reference UI rebuild and input fixes (2026-11-11)
 
-- Sound: short low wooden knocks play only on fresh numeric pawn-movement events, with one knock per path step (reserve release: one knock). Card draw, buttons, turns, capture notifications, bomb/swap effects and winner UI stay silent. Web Audio unlocks silently on a user gesture; old events are not replayed on rejoin, hidden tabs stay silent, and audio stops on leaving the game.
+- Sound: short low wooden knocks play only on fresh numeric pawn-movement events, with one knock per path step (reserve release: one knock). A slide adds a soft whoosh, bomb adds a deep boom, swap adds crossing chirps, and a pawn reaching home adds a rising three-note chime. Card draw, buttons, turns, captures and winner UI stay silent. Web Audio unlocks silently on a user gesture; old events are not replayed on rejoin, hidden tabs stay silent, and audio stops on leaving the game.
 
 - Circular track replaced with a connected square board for 2-4 players and a hexagonal board for 5-6. These are display geometries over existing engine cell indices; saved match rules/state remain compatible.
 - Landing, invite page, lobby, cards, controls and result screen now use flat pastel colours. The game surface follows the current player's colour; the board has a purple interior, white track squares and coloured home lanes.
@@ -27,6 +27,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - The start is included in the animation path. Only the final landing captures or triggers a slide; passing a pawn at start does not capture it or block release.
 - A friendly pawn on the final destination blocks that move. -4 cannot release a reserve pawn. Finished home pawns stay protected and cannot leave home.
 - Normal forward/backward movement never captures pawns merely passed on the way. Only the exact landing square captures. An arrow sweep triggers only when the numbered move ends on the arrow bottom; it captures opponents on that strip through the top. Passing over the bottom or landing in the middle does not trigger a slide. Capture visuals wait until the moving pawn actually reaches the occupied square.
+- Slide end (confirmed 2026-11-12): landing on the arrow bottom now visibly travels the whole strip and stops on that seat's **start dot**, one cell after the home gate. The dot is included in the slide's block/capture path; the mid-arrow capture rule is unchanged.
 
 ## Loading and responsiveness update
 
@@ -187,7 +188,8 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 ### Arrow / slide
 
 - Slide ke starting/bottom cell par land karne par slide trigger hoti hai.
-- Slide ke beech opponent pawn ho to woh capture hota hai.
+- Pawn pehle arrow bottom par dikhti hai, phir poora arrow strip slide karke apne seat ke start dot par rukti hai.
+- Slide trail (start dot included) mein opponent pawn ho to woh capture hota hai.
 - Beech ke normal cell par land karne se slide trigger nahi hoti.
 - Slide capture par extra turn nahi.
 
@@ -230,8 +232,8 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 Yeh points implementation mein default ke saath live hain, lekin **confirmed rules nahi hain**. Inhe product decisions ke roop mein sign off karna hai. Sab constants/config ek jagah hain taaki change karna aasan ho.
 
 1. **Reserve release counting:** abhi kisi bhi positive card se pawn seedha start cell par aati hai; card value start cell se aage count nahi hoti. README mein yeh explicitly pending tha.
-2. **Slide ownership/exception:** abhi har player ka apna 4-cell slide hai jo home gate par khatam hota hai. Slide trail mein apni pawn ho (end cell included) to slide trigger nahi hoti aur pawn starting cell par ruk jaati hai; starting cell par own pawn ho to move legal nahi. "Apne colour ki slide par exception" confirm nahi hua.
-3. **Slide ke end par opponent:** slide ke end par opponent ho to capture hota hai. Slide trail ke beech ke opponent capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
+2. **Slide ownership/exception:** har player ka apna 4-cell arrow strip hai jo seat ke start dot par khatam hota hai (home gate se ek cell aage; confirmed 2026-11-12). Slide trail mein apni pawn ho (start dot included) to slide trigger nahi hoti aur pawn starting cell par ruk jaati hai; starting cell par own pawn ho to move legal nahi. "Apne colour ki slide par exception" confirm nahi hua.
+3. **Slide ke end par opponent:** slide path (start dot sameth) par opponent ho to capture hota hai. Slide trail ke beech ke opponent bhi capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
 4. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
 5. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
 6. **Deck composition:** nimnalikhit deck use ho raha hai:
@@ -255,7 +257,7 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 - Har seat ka reserve area uske start cell ke bahar, home lane andar ki taraf, aur home endpoint centre ke paas hai.
 - 6-player mode mein player chip bar 3-column grid use karta hai taaki naam readable rahein.
 - Board `viewBox="0 0 1000 1000"` par SVG se banta hai; pawns HTML buttons hain taaki touch targets aur accessibility theek rahe.
-- Legal pawns par dashed glowing ring, selected pawn par solid ring, destination par `GO`/capture/`home` marker.
+- Legal pawns par dashed glowing ring, selected pawn par solid dark+gold pulsing ring aur check badge, home par star-burst + chime, destination par `GO`/capture/`home` marker.
 - Animations `prefers-reduced-motion` par minimize ho jaati hain.
 
 ## 9. API surface
@@ -281,11 +283,12 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 10. Verification
 
-- `npm test` - 33 Vitest tests pass (28 engine + 5 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, slides/blocking, bomb/swap protection, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
+- `npm test` - 47 Vitest tests pass (41 engine + 6 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, slides ending on the start dot/blocking, bomb/swap protection, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
 - `npm run test:db` - 13 assertions pass in PGlite/Postgres: schema + migration idempotency, deferrable seat constraint, roster/color compaction without transient unique violations, heartbeat CTE, join lock/seat claim, join-after-start block, 24h cleanup.
 - `npx tsc --noEmit` - pass.
 - `npm run build` - pass (Next.js production build).
 - `node scripts/smoke.mjs` - full 3-player match API test pass; uske baad rematch, mid-match leave, host transfer, last-player finish, rematch guard, lobby host transfer + start bhi pass; no deck/token leakage.
+- `node scripts/verify-slide-dot.mjs http://localhost:3013` - browser fixture check: pawn visibly travels the whole arrow and stops on the start dot, captures the rival on the strip, swap/bomb/slide/home sounds play, and the selected pawn shows its gold ring + check badge.
 - `node scripts/screenshots.mjs` - screenshots generated aur manually inspect kiye gaye: mobile home/join/lobby, 3p game with AFK countdown + selected destination, desktop, landscape (844x390), small phone (320x568), 6p mobile/desktop/landscape, winner overlay with Rematch/Leave room.
 
 **Actual device testing:** Android/iPhone par real-device run abhi nahi hua. Chrome DevTools/Playwright viewports se responsive behavior verify kiya gaya hai; iOS Safari safe-area aur address-bar behavior deploy ke baad device par check karna hoga.
