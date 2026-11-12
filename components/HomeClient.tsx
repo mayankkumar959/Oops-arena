@@ -56,8 +56,8 @@ export function HomeClient() {
 
   return (
     <main className="home">
-      <div className="home__glow" aria-hidden />
       <div className="home__cards" aria-hidden>
+        <span className="home__scene-label">THE FRIENDSHIP TEST</span>
         <div className="home__table">
           <svg viewBox="0 0 360 360" className="home__table-board">
             <rect x="12" y="12" width="336" height="336" rx="2" fill="#514b60" stroke="#282e35" strokeWidth="2" />
@@ -71,21 +71,25 @@ export function HomeClient() {
         <div className="home__card home__card--one">
           <CardFace card={{ id: "demo-7", kind: "move", value: 7 }} size="md" />
         </div>
+        <div className="home__wildcard"><SwapIcon /><span>Plot twist.</span></div>
+        <span className="home__scene-note">One card changes everything.</span>
       </div>
 
       <header className="home__brand">
         <span className="home__mark">O</span>
         <span>Oops!</span>
-        <span className="home__brand-note">Online board game</span>
+        <span className="home__brand-note"><i /> Your next game night</span>
       </header>
 
       <section className="home__hero">
+        <p className="home__kicker">GOOD FRIENDS. QUESTIONABLE MOVES.</p>
         <h1>
           Oops<span>!</span>
         </h1>
         <p className="home__lede">
-          Get your three pawns home before anyone else.
+          Race home.<br />Ruin their plans.
         </p>
+        <p className="home__description">A little luck. A sneaky swap. Get your three pawns home before your friends do.</p>
 
         <div className="home__stats">
           <span>
@@ -124,7 +128,7 @@ export function HomeClient() {
           </div>
           {error && <p className="inline-error">{error}</p>}
           <p className="home__form-note">
-            One invite link. Everyone on their own phone.
+            Create a room. Send the link. Let the chaos begin.
           </p>
         </form>
 
