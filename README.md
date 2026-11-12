@@ -1,10 +1,18 @@
 ﻿# Oops! - Online Card Board Game
 
-Yeh project reference gameplay video aur user ki confirmed explanation par based hai. UI document ke "UI ki Understanding" section ko follow karta hai. **Coding complete hai:** mobile-first online multiplayer MVP locally chal raha hai, tests/build/smoke/screenshots pass hain. Sirf external Neon/Vercel connection aur real-device sign-off baaki hai (neeche status dekhein).
+Yeh project reference gameplay video aur user ki confirmed explanation par based hai. UI document ke "UI ki Understanding" section ko follow karta hai. **Coding complete hai:** mobile-first online multiplayer MVP locally chal raha hai, tests/build/smoke/screenshots pass hain, aur LiveKit voice chat integrated hai. Sirf external Neon/Vercel/LiveKit connection aur real-device sign-off baaki hai (neeche status dekhein).
 
 > **Sabse pehle yeh padhein:** "Provisional decisions" section. Wahan jo points listed hain, woh implementation mein sensible defaults ke saath kaam kar rahe hain, lekin user ne explicitly confirm nahi kiye. Inhe final rule maan kar aage nahi badhna.
 
 ---
+
+## Voice chat (2026-11-12)
+
+- LiveKit is the voice provider: free LiveKit Cloud tier for managed SFU/TURN, or a self-hosted LiveKit server with the same client. Voice media does not flow through Vercel functions.
+- The `Voice` button in the lobby and board opens a compact call panel. Players join explicitly, can mute/unmute, see who is speaking, tap to resume browser-blocked audio, and leave without leaving the game room.
+- `POST /api/rooms/[code]/voice` authenticates the existing room session and returns a short-lived, room-scoped LiveKit token. The API secret never reaches the browser, and the token route returns `503 voice_unavailable` when voice env vars are absent.
+- Voice is audio-only; game state still uses the authenticated SSE + LISTEN/NOTIFY transport. No voice bundle is downloaded until a player taps join.
+- Tests: token/config route plus client messaging; see `tests/voice.test.ts` and `scripts/verify-voice.mjs`.
 
 ## Reference UI rebuild and input fixes (2026-11-11)
 
@@ -50,6 +58,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - AFK protection: poore turn ke liye 90-second timer; timeout par turn auto-skip hota hai aur UI mein countdown dikhta hai.
 - Presence: online/offline player indicators; lobby host 45 seconds se offline ho to next online player host ban jaata hai.
 - Mobile-first UI (portrait primary), touch-friendly pawn/destination taps, landscape aur desktop layouts, 5-6 player ke liye compact layouts.
+- LiveKit audio-only voice chat in lobby aur match: join/mute/leave, active-speaker list, browser audio-resume prompt, and authenticated short-lived room tokens. Voice button config na hone par clean setup message dikhata hai.
 - Reconnect-safe: session token browser ke `localStorage` mein rehta hai; page dobara kholne par match state server se resync hoti hai (`Reconnecting` indicator ke saath).
 - Pending rules ke liye provisional defaults configured hain, aur woh code/comments mein clearly marked hain (jaise `lib/game/config.ts` mein deck spec, `lib/game/engine.ts` mein lane behavior).
 
@@ -62,6 +71,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 | Database | Neon Postgres (`@neondatabase/serverless`); `DATABASE_URL` set na ho to in-memory dev store |
 | Hosting target | Vercel |
 | Realtime | Authenticated SSE push with Postgres LISTEN/NOTIFY; no fast polling on a healthy connection. Bounded polling fallback, hidden/idle pause, server-side AFK deadlines. |
+| Voice | LiveKit (Cloud free tier or self-hosted); audio-only WebRTC through an SFU; authenticated short-lived room tokens. |
 | Auth | Per-room random session token; DB mein sirf SHA-256 hash. Login ya public matchmaking nahi hai. |
 | Validation | Zod request bodies par; room version CAS (compare-and-swap) har mutation par |
 
@@ -75,8 +85,10 @@ Key files:
 - `lib/server/store.ts` - memory + Neon stores, roster updates, presence heartbeat, cleanup.
 - `db/schema.sql` - Neon tables; `db/migrations/001_room_lifecycle.sql` purane DB ke liye.
 - `app/api/rooms/...` - HTTP API.
+- `lib/server/voice.ts`, `app/api/rooms/[code]/voice/route.ts` - LiveKit config and authenticated voice-token route.
+- `lib/client/use-voice-chat.ts`, `components/VoiceControl.tsx`, `app/voice.css` - voice lifecycle, mic controls, speaking indicators and styling.
 - `components/HomeClient.tsx`, `RoomClient.tsx`, `Lobby.tsx`, `GameScreen.tsx`, `Board.tsx` - UI.
-- `tests/engine.test.ts`, `tests/service.test.ts` - 33 rule/lifecycle tests.
+- `tests/engine.test.ts`, `tests/service.test.ts`, `tests/voice.test.ts` - 62 rule/lifecycle/voice tests.
 - `scripts/db-check.mjs` - PGlite par schema/migration/Neon store SQL verification (13 assertions).
 - `scripts/smoke.mjs`, `scripts/screenshots.mjs` - end-to-end verification.
 
@@ -93,6 +105,22 @@ npm start            # production server (build ke baad)
 ```
 
 **Note:** Bina `DATABASE_URL` ke app in-memory store use karta hai. Woh sirf ek hi server process mein chalta hai; restart par rooms gayab ho jaate hain. Do machine/process par test karne ke liye Neon setup karein.
+
+### Voice chat setup (free)
+
+1. [LiveKit Cloud](https://cloud.livekit.io/) par free project banayein (5,000 participant-minutes/month, no credit card). Self-hosting bhi possible hai; same three env vars use honge.
+2. Project settings se `LIVEKIT_URL`, `LIVEKIT_API_KEY` aur `LIVEKIT_API_SECRET` copy karein.
+3. `.env.local` (`.env.example` copy karein) mein add karein:
+
+```bash
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your-api-key
+LIVEKIT_API_SECRET=your-api-secret
+```
+
+4. Server restart karein. Lobby/game header ka **Voice** button ab join/mute/leave controls dikhayega. Env vars missing hon to game normal chalega, sirf voice panel setup message dikhayega.
+
+Local LiveKit server use karna ho to `LIVEKIT_URL=ws://localhost:7880`, dev key/secret, aur LiveKit server ko `--dev` mode mein chalayein. Production mein HTTPS/wss use karein; browser microphone permission ke liye secure context zaroori hai (localhost exempt hai). Two-browser verification ke liye `npm run verify:voice:live` use kar sakte hain (details section 10 mein).
 
 ### Smoke test (running server ke against)
 
@@ -138,8 +166,9 @@ Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane aban
 1. Repo ko GitHub par push karein (abhi local folder git repo nahi hai).
 2. Vercel par import karein; framework auto-detect Next.js hoga.
 3. Project settings > Environment Variables mein `DATABASE_URL` add karein (Production + Preview).
-4. Deploy karein. `db/schema.sql` deploy se pehle Neon par run ho chuka hona chahiye.
-5. Deploy ke baad ek room create karke do alag browsers/devices se invite link test karein.
+4. Voice enabled karna ho to `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` bhi same environments mein add karein.
+5. Deploy karein. `db/schema.sql` deploy se pehle Neon par run ho chuka hona chahiye.
+6. Deploy ke baad ek room create karke do alag browsers/devices se invite link test karein; voice ke liye mic permission allow karke join/mute/leave check karein.
 
 **Vercel deployment user karega.** Neon setup complete hai. Vercel ke Production aur Preview environments mein `.env.local` wali `DATABASE_URL` privately add karni hai; local env file upload/source commit nahi karna. Deploy ke baad cross-instance polling/persistence ka live test baaki hai.
 
@@ -272,6 +301,7 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 | `POST` | `/api/rooms/[code]/action` | Move / bomb / swap |
 | `POST` | `/api/rooms/[code]/leave` | Player leaves (lobby, match, or finished room) |
 | `POST` | `/api/rooms/[code]/rematch` | Any room member starts a fresh match after a finished one |
+| `POST` | `/api/rooms/[code]/voice` | Authenticated short-lived LiveKit voice token (503 if voice is unconfigured) |
 
 - Session headers: `x-player-id` aur `x-player-token`.
 - Har mutation expected room version par CAS karta hai; stale request `409` leta hai.
@@ -282,12 +312,14 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 10. Verification
 
-- `npm test` - 54 Vitest tests pass (48 engine + 6 room lifecycle): release, `-4` shortcut, home overshoot, stacking, capture, cross-colour slides, own-arrow pass-through, slides ending on the arrow owner's start dot/blocking, bomb/swap protection and frequency, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion.
+- `npm test` - 62 Vitest tests pass (48 engine + 6 room lifecycle + 8 voice): release, `-4` shortcut, home overshoot, stacking, capture, cross-colour slides, own-arrow pass-through, slides ending on the arrow owner's start dot/blocking, bomb/swap protection and frequency, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion, and authenticated room-scoped LiveKit tokens.
 - `npm run test:db` - 13 assertions pass in PGlite/Postgres: schema + migration idempotency, deferrable seat constraint, roster/color compaction without transient unique violations, heartbeat CTE, join lock/seat claim, join-after-start block, 24h cleanup.
 - `npx tsc --noEmit` - pass.
 - `npm run build` - pass (Next.js production build).
 - `node scripts/smoke.mjs` - full 3-player match API test pass; uske baad rematch, mid-match leave, host transfer, last-player finish, rematch guard, lobby host transfer + start bhi pass; no deck/token leakage.
 - `node scripts/verify-slide-dot.mjs http://localhost:3013` - browser fixture check: a pawn slides on a rival colour's arrow and visibly stops on the arrow owner's start dot, a pawn on its own arrow stops on the bottom instead of sliding home, captures the rival on the strip, swap/bomb/slide/home sounds play, and the selected pawn shows its gold ring + check badge.
+- `node scripts/verify-voice.mjs http://localhost:3013` - browser check for the voice entry points: lobby/game button, control panel, join controls, clear unconfigured message, and no mobile overflow. A real two-device audio call requires LiveKit credentials and mic permission.
+- `node scripts/verify-voice-live.mjs http://localhost:3013` - real two-browser check against a local LiveKit dev server: both participants join, mute/unmute propagates, remote speech is detected, voice survives lobby-to-game, and leaving updates the other side. Start with `livekit-server --dev --bind 127.0.0.1`, and run the app with `LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret`.
 - `node scripts/screenshots.mjs` - screenshots generated aur manually inspect kiye gaye: mobile home/join/lobby, 3p game with AFK countdown + selected destination, desktop, landscape (844x390), small phone (320x568), 6p mobile/desktop/landscape, winner overlay with Rematch/Leave room.
 
 **Actual device testing:** Android/iPhone par real-device run abhi nahi hua. Chrome DevTools/Playwright viewports se responsive behavior verify kiya gaya hai; iOS Safari safe-area aur address-bar behavior deploy ke baad device par check karna hoga.
@@ -296,8 +328,8 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 - Neon project aur live schema provision/verify ho gaye hain; Vercel deployment user karega.
 - App-to-Neon room operations/persistence ka end-to-end test pending hai; local outbound network restriction ke kaaran Node connection test `fetch failed` hua. Connector se live database/schema verification pass hai.
-- Real Android/iPhone testing pending; Playwright/Chrome viewports se responsive behavior verify hua hai.
-- Spectator mode, chat/emotes, public matchmaking, login, aur room-code manual entry (sirf invite link) intentionally scope se bahar hain - yeh confirmed requirements nahi the.
+- Real Android/iPhone testing pending; Playwright/Chrome viewports se responsive behavior verify hua hai. Voice UI browser-verified hai, lekin real two-device audio call LiveKit credentials aur microphone permission ke baad hi verify ho sakta hai.
+- Spectator mode, text chat/emotes, public matchmaking, login, aur room-code manual entry (sirf invite link) intentionally scope se bahar hain - yeh confirmed requirements nahi the. Audio voice chat ab included hai.
 - Turn timer/host-idle thresholds product defaults hain; final values user sign-off ke baad change ho sakti hain.
 - In-memory mode single process hai; production mein `DATABASE_URL` zaroori hai.
 - 5-6 player layout visually verify hua hai, lekin final board geometry pending sign-off ke saath badal sakti hai.

@@ -10,6 +10,12 @@ export interface RoomSession extends Session {
   room: RoomView;
 }
 
+export interface VoiceCredentials {
+  url: string;
+  token: string;
+  roomName: string;
+}
+
 export interface ActionPayload {
   type: "move" | "bomb" | "swap";
   pawnIndex: number;
@@ -111,6 +117,18 @@ export async function fetchRoomRequest(
     session,
   );
   return data.room;
+}
+
+export async function voiceTokenRequest(
+  code: string,
+  session: Session,
+): Promise<VoiceCredentials> {
+  const data = await request<{ voice: VoiceCredentials }>(
+    `/api/rooms/${encodeURIComponent(code)}/voice`,
+    { method: "POST" },
+    session,
+  );
+  return data.voice;
 }
 
 export async function startRoomRequest(

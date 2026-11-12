@@ -4,6 +4,7 @@ import "./globals.css";
 import "./flat-theme.css";
 import "./home.css";
 import "./reference-game.css";
+import "./voice.css";
 
 export const metadata: Metadata = {
   title: {

@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { COLORS } from "@/lib/game/config";
 import type { RoomView } from "@/lib/game/view";
 import { inviteUrl } from "@/lib/client/session";
+import type { VoiceChat } from "@/lib/client/use-voice-chat";
 import {
   CloseIcon,
   CopyIcon,
@@ -11,12 +12,14 @@ import {
   SparkIcon,
   UsersIcon,
 } from "./icons";
+import { VoiceControl } from "./VoiceControl";
 
 interface LobbyProps {
   view: RoomView;
   busy: boolean;
   error: string | null;
   stale: boolean;
+  voice: VoiceChat;
   onStart: () => void;
   onLeave: () => void;
 }
@@ -26,6 +29,7 @@ export function Lobby({
   busy,
   error,
   stale,
+  voice,
   onStart,
   onLeave,
 }: LobbyProps) {
@@ -92,6 +96,7 @@ export function Lobby({
           <span>Oops!</span>
         </div>
         <div className="room-header__right">
+          <VoiceControl voice={voice} />
           <span className="room-code">{view.code}</span>
           <span className={`live-dot${stale ? " is-stale" : ""}`}>
             {stale ? "Reconnecting" : "Lobby"}

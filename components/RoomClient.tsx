@@ -25,6 +25,7 @@ import {
 import type { RoomPeek, RoomView } from "@/lib/game/view";
 import { clearRoomSnapshot, loadRoomSnapshot, saveRoomSnapshot } from "@/lib/client/room-cache";
 import { connectRoom, type ConnectionInfo } from "@/lib/client/live-room";
+import { useVoiceChat } from "@/lib/client/use-voice-chat";
 import { NetworkStatus } from "./NetworkStatus";
 import { GameScreen } from "./GameScreen";
 import { Lobby } from "./Lobby";
@@ -53,6 +54,7 @@ export function RoomClient({ code }: RoomClientProps) {
   const actionPending = useRef(false);
   const live = useRef<ReturnType<typeof connectRoom> | null>(null);
   const [connection, setConnection] = useState<ConnectionInfo>({ mode: "connecting", ping: null });
+  const voice = useVoiceChat({ code, session: session ?? null });
 
   useEffect(() => {
     const saved = loadSession(code);
@@ -273,10 +275,11 @@ export function RoomClient({ code }: RoomClientProps) {
         return;
       }
     }
+    voice.leave();
     clearSession(code);
     clearRoomSnapshot(code);
     router.push("/");
-  }, [code, router, session, view?.status]);
+  }, [code, router, session, view?.status, voice]);
 
   const exit = () => router.push("/");
 
@@ -455,6 +458,7 @@ export function RoomClient({ code }: RoomClientProps) {
           busy={busy}
           error={actionError}
           stale={stale}
+          voice={voice}
           onStart={handleStart}
           onLeave={leave}
         />
@@ -464,6 +468,7 @@ export function RoomClient({ code }: RoomClientProps) {
           busy={busy}
           error={actionError}
           stale={stale}
+          voice={voice}
           onReveal={handleReveal}
           onAction={handleAction}
           onRematch={handleRematch}

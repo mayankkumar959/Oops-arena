@@ -16,16 +16,19 @@ import type {
 } from "@/lib/game/types";
 import type { RoomView } from "@/lib/game/view";
 import type { ActionPayload } from "@/lib/client/api";
+import type { VoiceChat } from "@/lib/client/use-voice-chat";
 import { Board } from "./Board";
 import { CardFace, DeckBack } from "./CardFace";
 import { ArrowRightIcon, CloseIcon, SparkIcon } from "./icons";
 import { usePawnSound } from "@/lib/client/use-pawn-sound";
+import { VoiceControl } from "./VoiceControl";
 
 interface GameScreenProps {
   view: RoomView;
   busy: boolean;
   error: string | null;
   stale: boolean;
+  voice: VoiceChat;
   onReveal: () => void;
   onAction: (action: ActionPayload) => void;
   onRematch: () => void;
@@ -97,6 +100,7 @@ export function GameScreen({
   busy,
   error,
   stale,
+  voice,
   onReveal,
   onAction,
   onRematch,
@@ -344,6 +348,7 @@ export function GameScreen({
         >
           <CloseIcon />
         </button>
+        <VoiceControl voice={voice} />
         <div className="room-brand">
           <span className="room-brand__mark">O</span>
           <span>Oops!</span>

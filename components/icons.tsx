@@ -93,6 +93,43 @@ export function UsersIcon(props: IconProps) {
   );
 }
 
+export function MicIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="9" y="2.8" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+    </svg>
+  );
+}
+
+export function MicOffIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M9 5.5a3 3 0 0 1 6 0v5M9 8.7v1.8a3 3 0 0 0 4.6 2.6" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 10.2 5.3M18.5 11a6.5 6.5 0 0 1-.6 2.7M12 17.5V21M8.5 21h7" />
+      <path d="M3.5 3.5l17 17" />
+    </svg>
+  );
+}
+
+export function PhoneOffIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4.2 14.5c4.7-4.5 10.9-4.5 15.6 0l-2.7 2.7-3-1.4-.2-2.1a14 14 0 0 0-3.8 0l-.2 2.1-3 1.4-2.7-2.7z" />
+      <path d="M4 4l16 16" />
+    </svg>
+  );
+}
+
+export function VolumeIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4 9.5h4l5-4v13l-5-4H4z" />
+      <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+    </svg>
+  );
+}
+
 export function SparkIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

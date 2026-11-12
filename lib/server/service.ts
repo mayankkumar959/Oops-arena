@@ -149,6 +149,25 @@ export async function peekRoom(rawCode: string): Promise<RoomPeek> {
   return toRoomPeek(room);
 }
 
+export interface AuthenticatedRoom {
+  room: RoomData;
+  player: StoredPlayer;
+}
+
+/**
+ * Lightweight membership check for side endpoints (for example, the voice
+ * token route). It must not advance turn timers or otherwise mutate the room.
+ */
+export async function authenticateRoomPlayer(
+  rawCode: string,
+  playerId: string,
+  token: string,
+): Promise<AuthenticatedRoom> {
+  const room = await getRoomOrThrow(normalizeCode(rawCode));
+  const player = authenticate(room, playerId, token);
+  return { room, player };
+}
+
 export async function getRoomState(
   rawCode: string,
   playerId: string,
