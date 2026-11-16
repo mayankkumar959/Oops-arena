@@ -24,6 +24,24 @@ try {
     return {cells:cells.length,relativeAreaError:Math.abs(expected-actual)/expected};
   });
   if(result.relativeAreaError>1e-6)throw Error(`Corner tiling area mismatch: ${JSON.stringify(result)}`);
+  if (count === 3) {
+    const alignment = await page.evaluate(() => {
+      const center = element => {
+        const m = element.transform.baseVal.consolidate().matrix;
+        return { x: m.e, y: m.f };
+      };
+      const gate = center(document.querySelector('[data-track-cell="27"]').parentElement);
+      const arrow = center(document.querySelector('[data-track-cell="24"]').parentElement);
+      const home = center(document.querySelectorAll('.board__svg circle[r="60"]')[2].parentElement);
+      return { gate, arrow, home };
+    });
+    if (Math.abs(alignment.gate.y - 40) > .01 || Math.abs(alignment.arrow.y - 40) > .01
+      || Math.abs(alignment.home.x - alignment.gate.x) > .01 || alignment.home.y < 300
+      || alignment.gate.x > 800) {
+      throw Error(`Three-player blue house/arrow is misplaced: ${JSON.stringify(alignment)}`);
+    }
+    console.log(`PASS 3-player blue house and arrow alignment: ${JSON.stringify(alignment)}`);
+  }
   const overlaps = await page.evaluate(() => {
     const card = document.querySelector('.board__center').getBoundingClientRect();
     return [...document.querySelectorAll('.board__svg circle[r="60"]')].filter(circle => {

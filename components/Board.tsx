@@ -36,8 +36,23 @@ function geometry(game: PublicGame) {
   const cellSize = edge / (length / sides);
   const trackOffset = 5;
   const inset = 0;
+  // Three seats still use a square. Keep the first two seats where they are,
+  // but place the third gate on the top edge instead of beside its corner.
+  // Warp the whole track continuously so arrows, cells and pawns stay aligned.
+  const trackPhase = (cell: number) => {
+    const shifted = ((cell + trackOffset) % length + length) % length;
+    if (game.board.starts.length !== 3) return shifted * sides / length;
+    const secondGate = (entryCell(game.board, 1) + trackOffset) % length;
+    const thirdGate = (entryCell(game.board, 2) + trackOffset) % length;
+    const target = secondGate + length / sides;
+    const mapped = shifted <= secondGate ? shifted
+      : shifted <= thirdGate
+        ? secondGate + (shifted - secondGate) * (target - secondGate) / (thirdGate - secondGate)
+        : target + (shifted - thirdGate) * (length - target) / (length - thirdGate);
+    return mapped * sides / length;
+  };
   const position = (cell: number) => {
-    const t = (((cell + trackOffset) % length + length) % length) * sides / length;
+    const t = trackPhase(cell);
     const side = Math.floor(t), f = t - side;
     const a = vertices[side], b = vertices[(side + 1) % sides];
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
@@ -62,14 +77,20 @@ function geometry(game: PublicGame) {
     return {x:a.x+dx*f+nx*distance,y:a.y+dy*f+ny*distance};
   };
   const cellPolygon=(cell:number)=>{
-    const t=(((cell+trackOffset)%length)+length)%length*sides/length;
-    const half=sides/length/2, lo=t-half,hi=t+half;
+    const t = trackPhase(cell);
+    let lo = trackPhase(cell - .5), hi = trackPhase(cell + .5);
+    if (lo > t) lo -= sides;
+    if (hi < t) hi += sides;
     const cuts=[lo];
     for(let corner=Math.floor(lo)+1;corner<hi;corner++)cuts.push(corner);
     cuts.push(hi);
     const points=[...cuts.map(s=>edgePoint(s,cellSize/2)),...cuts.toReversed().map(s=>edgePoint(s,-cellSize/2))];
     const p=position(cell);
     return points.map(q=>`${(q.x-p.x)*p.tx+(q.y-p.y)*p.ty},${-(q.x-p.x)*p.ty+(q.y-p.y)*p.tx}`).join(' ');
+  };
+  const cellWidth = (cell: number) => {
+    const span = (trackPhase(cell + .5) - trackPhase(cell - .5) + sides) % sides;
+    return edge * span;
   };
   // Choose the inward normal independently of polygon winding.
   const gate = (seat: number) => {
@@ -90,7 +111,7 @@ function geometry(game: PublicGame) {
     const offset = loc.zone === "home" ? (index - 1) * 19 : 0;
     return { x: g.x + g.nx * depth + g.tx * offset, y: g.y + g.ny * depth + g.ty * offset };
   };
-  return { sides, vertices, position, gate, location, cellSize, laneSpacing, cellPolygon };
+  return { sides, vertices, position, gate, location, cellSize, laneSpacing, cellPolygon, cellWidth };
 }
 
 export const Board = memo(function Board({ game, players, selectedPawn, selectableOwn, targetKeys, destination, busy, center, onPawnTap, onDestinationTap }: BoardProps) {
@@ -188,6 +209,8 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
         <polygon points={geo.vertices.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#fffdf5" strokeWidth={geo.cellSize} strokeLinejoin="miter" />
         {Array.from({ length: game.board.trackLength }, (_, cell) => {
           const p = geo.position(cell), color = cellColors.get(cell);
+          const cellWidth = geo.cellWidth(cell);
+          const arrowSize = Math.min(geo.cellSize, cellWidth);
           const startPlayer = players.find(player => game.board.starts[player.seat] === cell);
           const entryPlayer = players.find(player => game.board.starts[player.seat] !== undefined && entryCell(game.board, player.seat) === cell);
           const slideStart = players.find(player => slideStartCell(game.board, player.seat) === cell);
@@ -195,14 +218,14 @@ export const Board = memo(function Board({ game, players, selectedPawn, selectab
           const chevron = sideColor[sideOf(cell)];
           return <g key={cell} transform={`translate(${p.x} ${p.y}) rotate(${Math.atan2(p.ty, p.tx) * 180 / Math.PI})`}>
             <polygon data-track-cell={cell} points={geo.cellPolygon(cell)} fill="#fffdf5" stroke="#c9b7ac" strokeWidth="3" />
-            {color && <rect x={-geo.cellSize / 2} y={-geo.cellSize * .18} width={geo.cellSize} height={geo.cellSize * .36} fill={color} opacity=".45" />}
+            {color && <rect x={-cellWidth / 2} y={-geo.cellSize * .18} width={cellWidth} height={geo.cellSize * .36} fill={color} opacity=".45" />}
             {startPlayer && <circle r={geo.cellSize * .36} fill={COLORS[startPlayer.color].hex} stroke="#faf2e2" strokeWidth="6" />}
             {/* Direction arrow: chevron pointing forward along the track. */}
             {slideStart && <>
-              <rect x={-geo.cellSize*.46} y={-geo.cellSize*.46} width={geo.cellSize*.92} height={geo.cellSize*.92} rx="4" fill="#faf2e2" />
+              <rect x={-arrowSize*.46} y={-geo.cellSize*.46} width={arrowSize*.92} height={geo.cellSize*.92} rx="4" fill="#faf2e2" />
               {/* White halo behind the chevron so it pops on the tint band, like the reference art. */}
-              <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${geo.cellSize*.62})`} fill="#faf2e2" />
-              <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${geo.cellSize*.47})`} fill={COLORS[slideStart.color].hex} />
+              <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${arrowSize*.62} ${geo.cellSize*.62})`} fill="#faf2e2" />
+              <path d="M -.7 -.85 L .15 0 L -.7 .85 L -.1 .85 L .75 0 L -.1 -.85 Z" transform={`scale(${arrowSize*.47} ${geo.cellSize*.47})`} fill={COLORS[slideStart.color].hex} />
             </>}
           </g>;
         })}
