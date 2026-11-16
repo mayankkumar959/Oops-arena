@@ -85,6 +85,39 @@ try {
   await hostPage.screenshot({ path: 'screenshots/voice-connected.png' });
   console.log('PASS: both browsers joined the same LiveKit room');
 
+  // Participant/mute events only prove signaling. Require actual media playback
+  // in both directions so a missing track.attach() cannot pass this check.
+  for (const page of [hostPage, guestPage]) {
+    await page.waitForFunction(() => {
+      const audio = document.querySelector('audio[data-voice-audio]');
+      return audio && audio.srcObject?.getAudioTracks().some(t => t.readyState === 'live')
+        && !audio.paused && audio.readyState >= 2 && audio.currentTime > 0;
+    }, undefined, { timeout: 30000 });
+    const signal = await page.evaluate(async () => {
+      const audio = document.querySelector('audio[data-voice-audio]');
+      const context = new AudioContext();
+      await context.resume();
+      const source = context.createMediaStreamSource(audio.srcObject);
+      const analyser = context.createAnalyser();
+      source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      let peak = 0;
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        analyser.getFloatTimeDomainData(samples);
+        peak = Math.max(peak, ...samples.map(Math.abs));
+        if (peak > 0.001) break;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      source.disconnect();
+      await context.close();
+      return peak;
+    });
+    if (signal <= 0.001) throw new Error(`Received audio is silent: peak=${signal}`);
+    console.log(`PASS: received non-silent microphone audio (peak=${signal.toFixed(4)})`);
+  }
+  console.log('PASS: remote audio is attached and playing in both browsers');
+
   await hostPanel.getByRole('button', { name: 'Mute' }).waitFor();
   await hostPanel.getByRole('button', { name: 'Mute' }).click();
   await hostPanel.getByRole('button', { name: 'Turn mic on' }).waitFor();
@@ -108,6 +141,8 @@ try {
 
   await hostPage.getByRole('button', { name: 'Leave voice' }).click();
   await guestPage.getByText('1 in voice').waitFor({ timeout: 15000 });
+  await hostPage.locator('audio[data-voice-audio]').waitFor({ state: 'detached' });
+  await guestPage.locator('audio[data-voice-audio]').waitFor({ state: 'detached' });
   console.log('PASS: leaving voice updates the other browser');
 
   if (errors.length) {

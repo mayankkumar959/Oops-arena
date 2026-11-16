@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Participant, Room as LiveKitRoom } from "livekit-client";
 import { ApiError, voiceTokenRequest, type Session } from "./api";
+import { createVoicePlayback } from "./voice-playback";
 
 export type VoiceStatus =
   | "idle"
@@ -116,6 +117,7 @@ export function useVoiceChat({
   const muteBusyRef = useRef(false);
   const connectedRef = useRef(false);
   const mountedRef = useRef(true);
+  const playbackCleanupRef = useRef<(() => void) | null>(null);
 
   const setVoiceStatus = useCallback((next: VoiceStatus) => {
     statusRef.current = next;
@@ -145,6 +147,8 @@ export function useVoiceChat({
       connectedRef.current = false;
       const room = roomRef.current;
       roomRef.current = null;
+      playbackCleanupRef.current?.();
+      playbackCleanupRef.current = null;
       if (room) {
         room.removeAllListeners();
         void room.disconnect().catch(() => {
@@ -196,6 +200,8 @@ export function useVoiceChat({
         });
         room = activeRoom;
         roomRef.current = activeRoom;
+        const playback = createVoicePlayback();
+        playbackCleanupRef.current = playback.clear;
 
         const sync = () => {
           if (!mountedRef.current || roomRef.current !== activeRoom) return;
@@ -216,6 +222,7 @@ export function useVoiceChat({
         });
 
         activeRoom.on(RoomEvent.Disconnected, () => {
+          playback.clear();
           if (roomRef.current !== activeRoom) return;
           roomRef.current = null;
           connectedRef.current = false;
@@ -241,8 +248,15 @@ export function useVoiceChat({
 
         activeRoom.on(RoomEvent.ParticipantConnected, sync);
         activeRoom.on(RoomEvent.ParticipantDisconnected, sync);
-        activeRoom.on(RoomEvent.TrackSubscribed, sync);
-        activeRoom.on(RoomEvent.TrackUnsubscribed, sync);
+        activeRoom.on(RoomEvent.TrackSubscribed, (track) => {
+          if (roomRef.current !== activeRoom) return;
+          playback.attach(track);
+          sync();
+        });
+        activeRoom.on(RoomEvent.TrackUnsubscribed, (track) => {
+          playback.detach(track);
+          sync();
+        });
         activeRoom.on(RoomEvent.TrackMuted, sync);
         activeRoom.on(RoomEvent.TrackUnmuted, sync);
         activeRoom.on(RoomEvent.LocalTrackPublished, sync);
@@ -297,6 +311,8 @@ export function useVoiceChat({
         }
       } catch (cause) {
         if (roomRef.current === room) {
+          playbackCleanupRef.current?.();
+          playbackCleanupRef.current = null;
           roomRef.current = null;
           connectedRef.current = false;
         }
@@ -321,6 +337,8 @@ export function useVoiceChat({
     connectedRef.current = false;
     const room = roomRef.current;
     roomRef.current = null;
+    playbackCleanupRef.current?.();
+    playbackCleanupRef.current = null;
     if (room) {
       room.removeAllListeners();
       void room.disconnect().catch(() => {
