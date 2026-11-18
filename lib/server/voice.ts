@@ -1,4 +1,4 @@
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { HttpError } from "./http";
 
 /**
@@ -80,6 +80,9 @@ export async function createVoiceCredentials(input: {
     roomJoin: true,
     room: roomName,
     canPublish: true,
+    // The feature is audio-only; a modified client should not be able to
+    // publish camera or screen-share video into the room.
+    canPublishSources: [TrackSource.MICROPHONE],
     canSubscribe: true,
     canPublishData: false,
   });

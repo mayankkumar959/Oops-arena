@@ -84,7 +84,7 @@ function geometry(game: PublicGame) {
     const cuts=[lo];
     for(let corner=Math.floor(lo)+1;corner<hi;corner++)cuts.push(corner);
     cuts.push(hi);
-    const points=[...cuts.map(s=>edgePoint(s,cellSize/2)),...cuts.toReversed().map(s=>edgePoint(s,-cellSize/2))];
+    const points=[...cuts.map(s=>edgePoint(s,cellSize/2)),...[...cuts].reverse().map(s=>edgePoint(s,-cellSize/2))];
     const p=position(cell);
     return points.map(q=>`${(q.x-p.x)*p.tx+(q.y-p.y)*p.ty},${-(q.x-p.x)*p.ty+(q.y-p.y)*p.tx}`).join(' ');
   };

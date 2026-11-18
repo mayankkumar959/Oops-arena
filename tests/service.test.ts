@@ -6,7 +6,9 @@ import {
   joinRoom,
   leaveRoom,
   rematchRoom,
+  revealRoomCard,
   startRoom,
+  submitRoomAction,
 } from "@/lib/server/service";
 import { getStore } from "@/lib/server/store";
 
@@ -155,6 +157,59 @@ describe("room lifecycle", () => {
     expect(view.game?.turnPlayerId).toBe(guest.playerId);
     expect(view.game?.phase).toBe("awaitingDraw");
     expect(view.game?.card).toBeNull();
+  });
+
+  it("returns the same version that was persisted after a mutation", async () => {
+    const { host } = await makeRoomWithPlayers(2);
+    const store = getStore();
+
+    const started = await startRoom(host.code, host.playerId, host.token);
+    expect((await store.getRoom(host.code))?.version).toBe(started.version);
+
+    const revealed = await revealRoomCard(
+      host.code,
+      host.playerId,
+      host.token,
+    );
+    expect((await store.getRoom(host.code))?.version).toBe(revealed.version);
+  });
+
+  it("rejects reveals and moves after the AFK deadline", async () => {
+    const { host, guests } = await makeRoomWithPlayers(2);
+    const guest = guests[0];
+    await startRoom(host.code, host.playerId, host.token);
+
+    const store = getStore();
+    const room = await store.getRoom(host.code);
+    const stale = structuredClone(room!);
+    stale.game!.phase = "awaitingMove";
+    stale.game!.card = { id: "deadline-card", kind: "move", value: 1 };
+    stale.game!.phaseStartedAt = Date.now() - TURN_TIMEOUT_MS - 1000;
+    stale.game!.turnStartedAt = stale.game!.phaseStartedAt;
+    expect(await store.saveRoom(stale, room!.version)).toBe(true);
+
+    await expect(
+      submitRoomAction(host.code, host.playerId, host.token, {
+        type: "move",
+        pawnIndex: 0,
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "turn_timeout" });
+
+    const moveState = await store.getRoom(host.code);
+    const staleDraw = structuredClone(moveState!);
+    staleDraw.game!.phase = "awaitingDraw";
+    staleDraw.game!.card = null;
+    staleDraw.game!.phaseStartedAt = Date.now() - TURN_TIMEOUT_MS - 1000;
+    staleDraw.game!.turnStartedAt = staleDraw.game!.phaseStartedAt;
+    expect(await store.saveRoom(staleDraw, moveState!.version)).toBe(true);
+
+    await expect(
+      revealRoomCard(host.code, host.playerId, host.token),
+    ).rejects.toMatchObject({ status: 409, code: "turn_timeout" });
+
+    const view = await getRoomState(host.code, guest.playerId, guest.token);
+    expect(view.game?.turnPlayerId).toBe(guest.playerId);
+    expect(view.game?.turnNumber).toBe(2);
   });
 
   it("promotes an online guest when the lobby host goes idle", async () => {

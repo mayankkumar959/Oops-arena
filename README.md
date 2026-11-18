@@ -52,7 +52,7 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 - 2-6 players ka online multiplayer, invite-link rooms, lobby with open slots, host "Start match".
 - Server-authoritative card draw aur moves. Browser sirf apni intent bhejta hai; legal moves server calculate karta hai.
 - 3 pawns per player, card instead of dice, one card/action per turn, no bonus turns.
-- Deck composition (confirmed 2026-11-12): 36 cards — `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 4, aur `SWAP` ki 4.
+- Deck composition: 32 cards — `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 2, aur `SWAP` ki 2. Power cards ko rare rakhne ke liye unki copies 2 kar di gayi hain.
 - Reserve se release, backward shortcut, home-lane entry without exact roll, captures, arrow slides, bomb, swap, winner detection.
 - Room lifecycle: leave lobby/match, host transfer, last-player win, rematch, 24h abandoned-room cleanup.
 - AFK protection: poore turn ke liye 90-second timer; timeout par turn auto-skip hota hai aur UI mein countdown dikhta hai.
@@ -88,7 +88,7 @@ Key files:
 - `lib/server/voice.ts`, `app/api/rooms/[code]/voice/route.ts` - LiveKit config and authenticated voice-token route.
 - `lib/client/use-voice-chat.ts`, `components/VoiceControl.tsx`, `app/voice.css` - voice lifecycle, mic controls, speaking indicators and styling.
 - `components/HomeClient.tsx`, `RoomClient.tsx`, `Lobby.tsx`, `GameScreen.tsx`, `Board.tsx` - UI.
-- `tests/engine.test.ts`, `tests/service.test.ts`, `tests/voice.test.ts` - 62 rule/lifecycle/voice tests.
+- `tests/engine.test.ts`, `tests/service.test.ts`, `tests/voice.test.ts`, `tests/voice-playback.test.ts` - 66 rule/lifecycle/voice tests.
 - `scripts/db-check.mjs` - PGlite par schema/migration/Neon store SQL verification (13 assertions).
 - `scripts/smoke.mjs`, `scripts/screenshots.mjs` - end-to-end verification.
 
@@ -163,14 +163,14 @@ Room cleanup automatic hai: naya room create karte waqt 24 ghante se purane aban
 
 ## 5. Vercel deployment
 
-1. Repo ko GitHub par push karein (abhi local folder git repo nahi hai).
+1. Repo ko GitHub par push karein (local folder already ek git repo hai).
 2. Vercel par import karein; framework auto-detect Next.js hoga.
 3. Project settings > Environment Variables mein `DATABASE_URL` add karein (Production + Preview).
 4. Voice enabled karna ho to `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` bhi same environments mein add karein.
 5. Deploy karein. `db/schema.sql` deploy se pehle Neon par run ho chuka hona chahiye.
 6. Deploy ke baad ek room create karke do alag browsers/devices se invite link test karein; voice ke liye mic permission allow karke join/mute/leave check karein.
 
-**Vercel deployment user karega.** Neon setup complete hai. Vercel ke Production aur Preview environments mein `.env.local` wali `DATABASE_URL` privately add karni hai; local env file upload/source commit nahi karna. Deploy ke baad cross-instance polling/persistence ka live test baaki hai.
+**Vercel deployment user karega.** Neon setup complete hai. Vercel ke Production aur Preview environments mein `.env.local` wali `DATABASE_URL` privately add karni hai; local env file upload/source commit nahi karna. Deploy ke baad cross-instance SSE/persistence ka live test baaki hai.
 
 ### Transport note
 
@@ -192,15 +192,15 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 - Ek turn mein ek card/action. Number ko do pawns mein split nahi karte.
 - Kisi bhi capture, slide, bomb ya swap par bonus turn nahi.
 - Positive movement `+1` se `+12` tak; sirf negative movement `-4`.
-- Deck: `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 4, aur `SWAP` ki 4 — total 36 cards.
+- Deck: `+1` se `+12` ki 2-2 copies (24), `-4` ki 4, `BOMB` ki 2, aur `SWAP` ki 2 - total 32 cards.
 - Number card se sirf ek pawn move hota hai. `+11` ka koi numeric swap option nahi; swap alag card hai.
 
 ### Reserve se release
 
-- Kisi bhi positive card se reserve ki pawn start cell par aa sakti hai.
+- Kisi bhi positive card se reserve ki pawn start cell par aati hai aur phir poora card value start se aage move karti hai (`+1` start ke ek ghar aage, `+7` saat ghar aage).
 - Release ke liye 1, 2 ya 6 ka wait karne wala rule nahi.
-- Player choose karta hai: reserve pawn release kare ya active pawn move kare.
-- Exact landing convention provisional hai (neeche section 7).
+- Start cell animation path mein include hota hai; sirf final landing capture/slide trigger karti hai.
+- Player choose karta hai: reserve pawn release kare ya active pawn move kare. `-4` reserve pawn ko release nahi kar sakta.
 
 ### Forward, backward, home shortcut
 
@@ -265,16 +265,15 @@ Vercel instances coordinate through committed Postgres `LISTEN/NOTIFY`, not shar
 
 Yeh points implementation mein default ke saath live hain, lekin **confirmed rules nahi hain**. Inhe product decisions ke roop mein sign off karna hai. Sab constants/config ek jagah hain taaki change karna aasan ho.
 
-Slide ownership/own-arrow exception aur deck composition ab section 6 mein confirmed hain.
+Slide ownership/own-arrow exception, reserve release counting aur deck composition ab section 6 mein confirmed hain.
 
-1. **Reserve release counting:** abhi kisi bhi positive card se pawn seedha start cell par aati hai; card value start cell se aage count nahi hoti. README mein yeh explicitly pending tha.
-2. **Slide ke end par opponent:** slide path (start dot sameth) par opponent ho to capture hota hai. Slide trail ke beech ke opponent bhi capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
-3. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
-4. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
-5. **Board geometry (2-6 players):** outer track lengths `{2: 36, 3: 42, 4: 48, 5: 50, 6: 48}` cells, har player ke liye 5-cell home lane. Starts equally spaced hain. 5th/6th player colours violet/orange hain. Yeh fair default hai, final geometry user confirmation ke baad lock hogi.
-6. **Turn order / starting player:** host seat 0 se shuru karta hai, turn seat order mein chalta hai. Coin toss ya random first player abhi nahi hai.
-7. **Room policies (implemented defaults):** join-after-start blocked hai; explicit leave par player remove hota hai aur host transfer hota hai; lobby host 45s offline rehne par next online player host ban jaata hai; aakhri bacha player abandoned match jeet jaata hai; koi bhi member finished match ke baad rematch start kar sakta hai; turn 90s tak AFK rehne par auto-skip hota hai; 24h purane rooms automatic delete hote hain. Yeh sab code mein live hain, lekin user ne individually confirm nahi kiya - values `lib/game/config.ts` mein change ho sakti hain.
-8. **Reconnect:** same browser mein token save rehne se reconnect hota hai. Cross-device session transfer ya "claim seat" flow nahi hai.
+1. **Slide ke end par opponent:** slide path (start dot sameth) par opponent ho to capture hota hai. Slide trail ke beech ke opponent bhi capture hote hain. Yeh video observation se reasonable default hai, explicit rule nahi.
+2. **Bomb/swap reserve eligibility:** source aur target dono sirf active track pawns ho sakte hain. Reserve/lane/home pawns bomb ya swap mein involve nahi hote. User ne reserve eligibility pending batayi thi.
+3. **Home lane mein `-4`:** lane ke andar backward move agar lane se bahar nikal jaye to pawn apne home gate (track entry cell) par chali jaati hai. Yeh provisional hai.
+4. **Board geometry (2-6 players):** outer track lengths `{2: 36, 3: 42, 4: 48, 5: 50, 6: 48}` cells, har player ke liye 5-cell home lane. Starts equally spaced hain. 5th/6th player colours violet/orange hain. Yeh fair default hai, final geometry user confirmation ke baad lock hogi.
+5. **Turn order / starting player:** host seat 0 se shuru karta hai, turn seat order mein chalta hai. Coin toss ya random first player abhi nahi hai.
+6. **Room policies (implemented defaults):** join-after-start blocked hai; explicit leave par player remove hota hai aur host transfer hota hai; lobby host 45s offline rehne par next online player host ban jaata hai; aakhri bacha player abandoned match jeet jaata hai; koi bhi member finished match ke baad rematch start kar sakta hai; turn 90s tak AFK rehne par auto-skip hota hai; 24h purane rooms automatic delete hote hain. Yeh sab code mein live hain, lekin user ne individually confirm nahi kiya - values `lib/game/config.ts` mein change ho sakti hain.
+7. **Reconnect:** same browser mein token save rehne se reconnect hota hai. Cross-device session transfer ya "claim seat" flow nahi hai.
 
 Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/game/engine.ts` change honge; server/view/UI ko mostly chhune ki zaroorat nahi padegi.
 
@@ -312,7 +311,7 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 10. Verification
 
-- `npm test` - 62 Vitest tests pass (48 engine + 6 room lifecycle + 8 voice): release, `-4` shortcut, home overshoot, stacking, capture, cross-colour slides, own-arrow pass-through, slides ending on the arrow owner's start dot/blocking, bomb/swap protection and frequency, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion, and authenticated room-scoped LiveKit tokens.
+- `npm test` - 66 Vitest tests pass (48 engine + 8 room lifecycle + 8 voice + 2 voice playback): release, `-4` shortcut, home overshoot, stacking, capture, cross-colour slides, own-arrow pass-through, slides ending on the arrow owner's start dot/blocking, bomb/swap protection and frequency, winner, no bonus turns, unusable cards, reshuffle, 2-6 player setups, AFK skip, leave/turn advance, last-player win, host transfer, rematch, idle-host promotion, and authenticated room-scoped LiveKit tokens.
 - `npm run test:db` - 13 assertions pass in PGlite/Postgres: schema + migration idempotency, deferrable seat constraint, roster/color compaction without transient unique violations, heartbeat CTE, join lock/seat claim, join-after-start block, 24h cleanup.
 - `npx tsc --noEmit` - pass.
 - `npm run build` - pass (Next.js production build).
@@ -344,9 +343,7 @@ Agar inme se koi decision badalna ho to primarily `lib/game/config.ts` aur `lib/
 
 ## 13. Next steps
 
-1. User se section 7 ke provisional decisions confirm karwana (priority: reserve counting, slide behavior, bomb/swap reserve eligibility, `-4` in lane, deck, room-policy thresholds).
+1. User se section 7 ke provisional decisions confirm karwana (priority: slide behavior, bomb/swap reserve eligibility, `-4` in lane, room-policy thresholds).
 2. Neon project/schema ready hai. User Vercel par `DATABASE_URL` configure karke deploy kare, phir do-device live test (room create/join/action/poll/leave/rematch).
 3. Real Android/iPhone browser testing (safe areas, touch targets, background/resume, AFK timer behavior).
-4. Product sign-off ke baad thresholds/geometry/deck ek hi config file mein update karke tests/build/screenshots rerun karna.
-#   O o p s - a r e n a  
- 
+4. Product sign-off ke baad thresholds/geometry ek hi config file mein update karke tests/build/screenshots rerun karna.

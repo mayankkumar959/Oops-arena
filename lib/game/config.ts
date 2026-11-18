@@ -178,9 +178,11 @@ export function mod(value: number, length: number): number {
 }
 
 /**
- * Deck composition. Special cards are intentionally common enough to show up
- * in a normal match: four copies each of BOMB and SWAP in the 36-card deck.
+ * Deck composition. BOMB and SWAP are intentionally kept rare so normal move
+ * cards dominate: two copies each means 4 power cards in a 32-card deck.
  */
+export const POWER_CARD_COPIES = 2;
+
 export const DECK_SPEC: Array<
   | { kind: "move"; value: number; count: number }
   | { kind: "bomb"; count: number }
@@ -192,8 +194,8 @@ export const DECK_SPEC: Array<
     count: 2,
   })),
   { kind: "move", value: -4, count: 4 },
-  { kind: "bomb", count: 4 },
-  { kind: "swap", count: 4 },
+  { kind: "bomb", count: POWER_CARD_COPIES },
+  { kind: "swap", count: POWER_CARD_COPIES },
 ];
 
 export function cardLabel(card: Card): string {

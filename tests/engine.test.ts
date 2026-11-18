@@ -106,9 +106,9 @@ describe("board configuration", () => {
     },
   );
 
-  it("builds the 36-card deck with four bombs and four swaps", () => {
+  it("builds the 32-card deck with two bombs and two swaps", () => {
     const deck = buildDeck();
-    expect(deck).toHaveLength(36);
+    expect(deck).toHaveLength(32);
     const values = deck
       .filter((card): card is Extract<Card, { kind: "move" }> =>
         card.kind === "move",
@@ -116,8 +116,8 @@ describe("board configuration", () => {
       .map((card) => card.value);
     expect(Math.max(...values)).toBe(12);
     expect(values).toContain(-4);
-    expect(deck.filter((card) => card.kind === "bomb")).toHaveLength(4);
-    expect(deck.filter((card) => card.kind === "swap")).toHaveLength(4);
+    expect(deck.filter((card) => card.kind === "bomb")).toHaveLength(2);
+    expect(deck.filter((card) => card.kind === "swap")).toHaveLength(2);
     expect(deck.filter((card) => card.kind === "move" && card.value === -4)).toHaveLength(4);
   });
 });

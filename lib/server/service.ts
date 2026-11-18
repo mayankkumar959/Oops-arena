@@ -211,7 +211,11 @@ export async function getRoomState(
             room.version,
           );
           if (!saved) continue;
-          return toRoomView(copy, player.id, now);
+          return toRoomView(
+            markRoomSaved(copy, room.version, now),
+            player.id,
+            now,
+          );
         }
       }
     }
@@ -225,7 +229,7 @@ export async function getRoomState(
       copy.game = passTurn(copy.game!, now);
       const saved = await getStore().saveRoom(copy, room.version);
       if (!saved) continue;
-      return toRoomView(copy, player.id);
+      return toRoomView(markRoomSaved(copy, room.version, now), player.id);
     }
 
     if (
@@ -237,7 +241,7 @@ export async function getRoomState(
       copy.game = skipTimedOutTurn(copy.game!, now);
       const saved = await getStore().saveRoom(copy, room.version);
       if (!saved) continue;
-      return toRoomView(copy, player.id);
+      return toRoomView(markRoomSaved(copy, room.version, now), player.id);
     }
 
     return toRoomView(room, player.id);
@@ -298,7 +302,7 @@ export async function startRoom(
       room.version,
     );
     if (!saved) continue;
-    return toRoomView(copy, player.id);
+    return toRoomView(markRoomSaved(copy, room.version), player.id);
   }
 
   throw new HttpError(
@@ -418,7 +422,7 @@ export async function rematchRoom(
       room.version,
     );
     if (!saved) continue;
-    return toRoomView(copy, player.id);
+    return toRoomView(markRoomSaved(copy, room.version), player.id);
   }
 
   throw new HttpError(
@@ -440,6 +444,7 @@ export async function revealRoomCard(
     const player = authenticate(room, playerId, token);
     requirePlayingRoom(room);
     const game = room.game!;
+    assertTurnNotExpired(game);
 
     if (game.phase !== "awaitingDraw") {
       throw new HttpError(
@@ -457,7 +462,7 @@ export async function revealRoomCard(
     copy.game = revealCurrentCard(game, Date.now());
     const saved = await getStore().saveRoom(copy, room.version);
     if (!saved) continue;
-    return toRoomView(copy, player.id);
+    return toRoomView(markRoomSaved(copy, room.version), player.id);
   }
 
   throw new HttpError(
@@ -487,6 +492,7 @@ export async function submitRoomAction(
     const player = authenticate(room, playerId, token);
     requirePlayingRoom(room);
     const game = room.game!;
+    assertTurnNotExpired(game);
 
     if (game.phase !== "awaitingMove") {
       throw new HttpError(
@@ -518,7 +524,7 @@ export async function submitRoomAction(
 
     const saved = await getStore().saveRoom(copy, room.version);
     if (!saved) continue;
-    return toRoomView(copy, player.id);
+    return toRoomView(markRoomSaved(copy, room.version), player.id);
   }
 
   throw new HttpError(
@@ -667,6 +673,21 @@ function cloneRoom(room: RoomData): RoomData {
   return structuredClone(room);
 }
 
+/**
+ * Stores increment the version inside their compare-and-swap write, but they
+ * return only a boolean. Mirror that increment on the response copy so clients
+ * never receive a version older than the one now persisted.
+ */
+function markRoomSaved(
+  room: RoomData,
+  previousVersion: number,
+  now = Date.now(),
+): RoomData {
+  room.version = previousVersion + 1;
+  room.updatedAt = now;
+  return room;
+}
+
 function promoteHost(players: StoredPlayer[]): void {
   const nextHost = [...players].sort((a, b) => a.seat - b.seat)[0];
   for (const entry of players) {
@@ -693,6 +714,21 @@ function syncGameHosts(room: RoomData): void {
 
 function turnStartedAt(game: GameState): number {
   return game.turnStartedAt ?? game.phaseStartedAt ?? game.startedAt;
+}
+
+/**
+ * AFK expiry used to be applied only by room reads, so a stale client could
+ * still reveal or move after the deadline but before the next poll arrived.
+ * Mutations now enforce the same deadline as the read path.
+ */
+function assertTurnNotExpired(game: GameState, now = Date.now()): void {
+  if (game.phase === "finished") return;
+  if (now < turnStartedAt(game) + TURN_TIMEOUT_MS) return;
+  throw new HttpError(
+    409,
+    "Your turn timed out. Refreshing the room.",
+    "turn_timeout",
+  );
 }
 
 function makeRoomCode(): string {

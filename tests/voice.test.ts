@@ -78,6 +78,7 @@ describe("voice credentials", () => {
     expect(claims.video?.roomJoin).toBe(true);
     expect(claims.video?.room).toBe(voiceRoomName("ABC234"));
     expect(claims.video?.canPublish).toBe(true);
+    expect(claims.video?.canPublishSources).toEqual(["microphone"]);
     expect(claims.video?.canSubscribe).toBe(true);
     expect(claims.video?.canPublishData).toBe(false);
   });

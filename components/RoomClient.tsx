@@ -46,7 +46,6 @@ export function RoomClient({ code }: RoomClientProps) {
   const [peek, setPeek] = useState<RoomPeek | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [stale, setStale] = useState(false);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -70,7 +69,6 @@ export function RoomClient({ code }: RoomClientProps) {
   useEffect(() => {
     if (session !== null) return;
     let cancelled = false;
-    setLoading(true);
     setFatalError(null);
     peekRoomRequest(code)
       .then((room) => {
@@ -81,9 +79,6 @@ export function RoomClient({ code }: RoomClientProps) {
         setFatalError(
           cause instanceof Error ? cause.message : "Could not open this room.",
         );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -92,7 +87,6 @@ export function RoomClient({ code }: RoomClientProps) {
 
   useEffect(() => {
     if (!session) return;
-    setLoading(true);
     const channel = connectRoom({
       code,
       session,
@@ -112,7 +106,6 @@ export function RoomClient({ code }: RoomClientProps) {
         });
         setStale(false);
         setFatalError(null);
-        setLoading(false);
       },
       onError: cause => {
         if (cause instanceof ApiError && cause.status === 401) {
@@ -122,7 +115,6 @@ export function RoomClient({ code }: RoomClientProps) {
           setView(null);
           setPeek(null);
           setNotice("Your session expired. Join again with the invite link.");
-          setLoading(false);
           return;
         }
         if (cause instanceof ApiError && cause.status === 404) {
@@ -132,12 +124,10 @@ export function RoomClient({ code }: RoomClientProps) {
           setView(null);
           setPeek(null);
           setFatalError(cause.message);
-          setLoading(false);
           return;
         }
         setStale(true);
         setFatalError(cause instanceof Error ? cause.message : "Couldn't reconnect to this room. Please try again.");
-        setLoading(false);
       },
     });
     live.current = channel;
@@ -167,7 +157,6 @@ export function RoomClient({ code }: RoomClientProps) {
       setView(joined.room);
       saveRoomSnapshot(joined.room);
       setSession({ playerId: joined.playerId, token: joined.token });
-      setLoading(false);
     } catch (cause) {
       setNotice(
         cause instanceof Error ? cause.message : "Could not join this room.",
@@ -185,7 +174,6 @@ export function RoomClient({ code }: RoomClientProps) {
     setPeek(null);
     setNotice("Your session expired. Join again with the invite link.");
     setActionError(null);
-    setLoading(false);
   }, [code]);
 
   const runRoomAction = useCallback(
