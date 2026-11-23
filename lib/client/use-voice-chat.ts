@@ -20,16 +20,27 @@ export interface VoiceParticipant {
   speaking: boolean;
 }
 
+export interface VoiceAudioOutput {
+  deviceId: string;
+  label: string;
+}
+
 export interface VoiceChat {
   status: VoiceStatus;
   muted: boolean;
   participants: VoiceParticipant[];
   audioBlocked: boolean;
   error: string | null;
+  audioOutputs: VoiceAudioOutput[];
+  audioOutputId: string;
+  outputSupported: boolean;
+  outputError: string | null;
   join: () => void;
   leave: () => void;
   toggleMute: () => void;
   resumeAudio: () => void;
+  selectAudioOutput: (deviceId: string) => void;
+  refreshAudioOutputs: () => void;
 }
 
 interface UseVoiceChatOptions {
@@ -84,6 +95,17 @@ function microphoneError(cause: unknown): string {
   return "The microphone could not start. You can still listen to the room.";
 }
 
+/** Chromium can route media elements to a chosen output; Safari lets the OS decide. */
+function outputRoutingSupported(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.mediaDevices?.enumerateDevices === "function" &&
+    typeof HTMLMediaElement !== "undefined" &&
+    "setSinkId" in HTMLMediaElement.prototype
+  );
+}
+
 function connectionError(cause: unknown): string {
   if (cause instanceof ApiError) {
     if (cause.status === 503 || cause.code === "voice_unavailable") {
@@ -109,6 +131,10 @@ export function useVoiceChat({
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [audioOutputs, setAudioOutputs] = useState<VoiceAudioOutput[]>([]);
+  const [audioOutputId, setAudioOutputId] = useState("");
+  const [outputSupported, setOutputSupported] = useState(false);
+  const [outputError, setOutputError] = useState<string | null>(null);
 
   const roomRef = useRef<LiveKitRoom | null>(null);
   const statusRef = useRef<VoiceStatus>("idle");
@@ -131,7 +157,36 @@ export function useVoiceChat({
     setParticipants([]);
     setAudioBlocked(false);
     setError(null);
+    setAudioOutputId("");
+    setOutputError(null);
   }, [setVoiceStatus]);
+
+  const refreshAudioOutputs = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
+      return;
+    }
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        if (!mountedRef.current) return;
+        setAudioOutputs(
+          devices
+            .filter(
+              (device) =>
+                device.kind === "audiooutput" &&
+                device.deviceId.length > 0 &&
+                device.deviceId !== "default",
+            )
+            .map((device, index) => ({
+              deviceId: device.deviceId,
+              label: device.label.trim() || `Audio output ${index + 1}`,
+            })),
+        );
+      })
+      .catch(() => {
+        // Labels stay hidden until the user grants microphone permission.
+      });
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -139,6 +194,17 @@ export function useVoiceChat({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const supported = outputRoutingSupported();
+    setOutputSupported(supported);
+    if (!supported) return;
+    refreshAudioOutputs();
+    const media = navigator.mediaDevices;
+    const onChange = () => refreshAudioOutputs();
+    media.addEventListener("devicechange", onChange);
+    return () => media.removeEventListener("devicechange", onChange);
+  }, [refreshAudioOutputs]);
 
   useEffect(() => {
     const disconnect = () => {
@@ -246,6 +312,11 @@ export function useVoiceChat({
           sync();
         });
 
+        activeRoom.on(RoomEvent.ActiveDeviceChanged, (kind, deviceId) => {
+          if (kind !== "audiooutput" || roomRef.current !== activeRoom) return;
+          setAudioOutputId(deviceId === "default" ? "" : deviceId);
+        });
+
         activeRoom.on(RoomEvent.ParticipantConnected, sync);
         activeRoom.on(RoomEvent.ParticipantDisconnected, sync);
         activeRoom.on(RoomEvent.TrackSubscribed, (track) => {
@@ -285,6 +356,16 @@ export function useVoiceChat({
         connectedRef.current = true;
         setVoiceStatus("connected");
         sync();
+        if (audioOutputId && outputRoutingSupported()) {
+          try {
+            await activeRoom.switchActiveDevice("audiooutput", audioOutputId);
+          } catch {
+            if (mountedRef.current && roomRef.current === activeRoom) {
+              setAudioOutputId("");
+              setOutputError("Couldn't keep the previous audio output. Using the default.");
+            }
+          }
+        }
         try {
           await activeRoom.startAudio();
         } catch {
@@ -302,6 +383,8 @@ export function useVoiceChat({
             setMuted(!activeRoom.localParticipant.isMicrophoneEnabled);
             setError(null);
             sync();
+            // Device labels become available once mic permission is granted.
+            refreshAudioOutputs();
           }
         } catch (cause) {
           if (mountedRef.current && roomRef.current === activeRoom) {
@@ -329,7 +412,7 @@ export function useVoiceChat({
         joiningRef.current = false;
       }
     })();
-  }, [code, session, setVoiceStatus]);
+  }, [audioOutputId, code, refreshAudioOutputs, session, setVoiceStatus]);
 
   const leave = useCallback(() => {
     attemptRef.current += 1;
@@ -388,6 +471,29 @@ export function useVoiceChat({
       });
   }, []);
 
+  const selectAudioOutput = useCallback((deviceId: string) => {
+    setAudioOutputId(deviceId);
+    setOutputError(null);
+    const room = roomRef.current;
+    if (!room || !connectedRef.current) return;
+    if (!outputRoutingSupported()) {
+      setOutputError("This browser doesn't let the app choose the audio output.");
+      return;
+    }
+    void room
+      .switchActiveDevice("audiooutput", deviceId)
+      .then((switched) => {
+        if (!mountedRef.current || roomRef.current !== room) return;
+        if (!switched) {
+          setOutputError("Couldn't switch to that output. Try another option.");
+        }
+      })
+      .catch(() => {
+        if (!mountedRef.current || roomRef.current !== room) return;
+        setOutputError("Couldn't switch audio output. Check your phone's sound settings.");
+      });
+  }, []);
+
   return useMemo(
     () => ({
       status,
@@ -395,10 +501,16 @@ export function useVoiceChat({
       participants,
       audioBlocked,
       error,
+      audioOutputs,
+      audioOutputId,
+      outputSupported,
+      outputError,
       join,
       leave,
       toggleMute,
       resumeAudio,
+      selectAudioOutput,
+      refreshAudioOutputs,
     }),
     [
       status,
@@ -406,10 +518,16 @@ export function useVoiceChat({
       participants,
       audioBlocked,
       error,
+      audioOutputs,
+      audioOutputId,
+      outputSupported,
+      outputError,
       join,
       leave,
       toggleMute,
       resumeAudio,
+      selectAudioOutput,
+      refreshAudioOutputs,
     ],
   );
 }

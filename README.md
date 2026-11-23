@@ -9,14 +9,15 @@ Yeh project reference gameplay video aur user ki confirmed explanation par based
 ## Voice chat (2026-11-12)
 
 - LiveKit is the voice provider: free LiveKit Cloud tier for managed SFU/TURN, or a self-hosted LiveKit server with the same client. Voice media does not flow through Vercel functions.
-- The `Voice` button in the lobby and board opens a compact call panel. Players join explicitly, can mute/unmute, see who is speaking, tap to resume browser-blocked audio, and leave without leaving the game room.
+- The `Voice` button in the lobby and board opens a compact call panel. Players join explicitly, can mute/unmute, see who is speaking, pick an audio output, tap to resume browser-blocked audio, and leave without leaving the game room.
+- On Chromium browsers the panel routes incoming audio to any output the browser exposes (speaker, earpiece, headphones, Bluetooth) and defaults to `Automatic` so connected buds keep working. Safari/iOS does not implement `setSinkId`, so the system chooses the route there; speaker/earpiece switching follows the phone's own audio settings.
 - `POST /api/rooms/[code]/voice` authenticates the existing room session and returns a short-lived, room-scoped LiveKit token. The API secret never reaches the browser, and the token route returns `503 voice_unavailable` when voice env vars are absent.
 - Voice is audio-only; game state still uses the authenticated SSE + LISTEN/NOTIFY transport. No voice bundle is downloaded until a player taps join.
 - Tests: token/config route plus client messaging; see `tests/voice.test.ts` and `scripts/verify-voice.mjs`.
 
 ## Reference UI rebuild and input fixes (2026-11-11)
 
-- Sound: short low wooden knocks play only on fresh numeric pawn-movement events, with one knock per path step (reserve release: one knock). A slide adds a soft whoosh, bomb adds a deep boom, swap adds crossing chirps, and a pawn reaching home adds a rising three-note chime. Card draw, buttons, turns, captures and winner UI stay silent. Web Audio unlocks silently on a user gesture; old events are not replayed on rejoin, hidden tabs stay silent, and audio stops on leaving the game.
+- Sound: short low wooden knocks play only on fresh numeric pawn-movement events, with one knock per path step (a reserve release includes the start cell in its path, so it knocks once per cell it travels from there). A slide adds a soft whoosh, bomb adds a deep boom, swap adds crossing chirps, and a pawn reaching home adds a rising three-note chime. Card draw, buttons, turns, captures and winner UI stay silent. Web Audio unlocks silently on a user gesture; old events are not replayed on rejoin, hidden tabs stay silent, and audio stops on leaving the game.
 
 - Circular track replaced with a connected square board for 2-4 players and a hexagonal board for 5-6. These are display geometries over existing engine cell indices; saved match rules/state remain compatible.
 - Landing, invite page, lobby, cards, controls and result screen now use flat pastel colours. The game surface follows the current player's colour; the board has a purple interior, white track squares and coloured home lanes.

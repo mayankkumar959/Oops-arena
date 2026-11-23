@@ -269,6 +269,60 @@
   font-size: 0.66rem;
 }
 
+.voice-output {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid #e4dcea;
+  border-radius: 10px;
+  background: #fbf8fd;
+}
+
+.voice-output label {
+  color: #6d5f78;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.voice-output select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 9px;
+  border: 1px solid #d8cee0;
+  border-radius: 8px;
+  background: #fff;
+  color: #4b3c57;
+  font-size: 0.78rem;
+}
+
+.voice-output select:disabled {
+  opacity: 0.6;
+}
+
+.voice-output__hint {
+  margin: 0;
+  color: #93889b;
+  font-size: 0.64rem;
+  line-height: 1.4;
+}
+
+.voice-output__error {
+  margin: 0;
+  color: #9f2d3d;
+  font-size: 0.64rem;
+  line-height: 1.4;
+}
+
+.voice-output__note {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #f5f0f8;
+}
+
 .voice-people {
   display: grid;
   gap: 7px;

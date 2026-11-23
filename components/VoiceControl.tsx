@@ -164,6 +164,44 @@ export function VoiceControl({ voice }: VoiceControlProps) {
                   </p>
                 )}
 
+                {voice.outputSupported ? (
+                  <div className="voice-output">
+                    <label htmlFor="voice-output-select">Sound from</label>
+                    <select
+                      id="voice-output-select"
+                      value={voice.audioOutputId}
+                      onChange={(event) =>
+                        voice.selectAudioOutput(event.target.value)
+                      }
+                      disabled={voice.status === "reconnecting"}
+                    >
+                      <option value="">Automatic (recommended)</option>
+                      {voice.audioOutputs.map((output) => (
+                        <option key={output.deviceId} value={output.deviceId}>
+                          {output.label}
+                        </option>
+                      ))}
+                    </select>
+                    {voice.audioOutputs.length === 0 && (
+                      <p className="voice-output__hint">
+                        No separate speaker or earpiece output was found. Your
+                        browser will use the connected device.
+                      </p>
+                    )}
+                    {voice.outputError && (
+                      <p className="voice-output__error" role="alert">
+                        {voice.outputError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="voice-panel__note voice-output__note">
+                    Your browser chooses the output automatically. Use your
+                    phone&apos;s sound settings or a connected Bluetooth device
+                    to switch between speaker and earpiece.
+                  </p>
+                )}
+
                 <ul className="voice-people" aria-label="People in voice chat">
                   {voice.participants.map((person) => (
                     <li
